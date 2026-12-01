@@ -1118,6 +1118,21 @@
       attributes: true,
       attributeFilter: ["disabled", "aria-disabled"]
     });
+    // The game may still reject its own Exit callback based on DialogIntro(C)
+    // even after the DOM disabled state is cleared. For this one navigation
+    // button, route the user's click directly through the game's DialogLeave().
+    const onNpcDialogExitClick = event => {
+      const button = event.target instanceof Element
+        ? event.target.closest("button.dialog-menubar-button[name='Exit']")
+        : null;
+      if (!button || !window.CurrentCharacter || window.CurrentCharacter.ID === 0) return;
+      if (typeof window.DialogLeave !== "function") return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      window.DialogLeave();
+    };
+    document.addEventListener("click", onNpcDialogExitClick, true);
     restoreNpcDialogExit();
     const addonRunWithWalkAccess = (callback, thisArg, args) => {
       const player = window.Player;
@@ -1393,6 +1408,7 @@
       if (originalManagementClick) window.ManagementClick = originalManagementClick;
       if (originalPrivateLoadCharacter) window.PrivateLoadCharacter = originalPrivateLoadCharacter;
       npcDialogExitObserver.disconnect();
+      document.removeEventListener("click", onNpcDialogExitClick, true);
       addonSetTieAnyNpc(false);
       delete window.__bcShitSettingsMenuInstalled;
     });
