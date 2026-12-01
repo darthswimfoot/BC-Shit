@@ -1047,14 +1047,22 @@
       const skills = Array.isArray(selection?.Skill)
         ? selection.Skill.filter(skill => skill && validTypes.includes(skill.Type))
         : [];
-      const skill = skills[rowIndex];
+      // The game's skill data order is not the same as the visual Information Sheet order.
+      // Match the visible row label to the internal skill type instead of using rowIndex.
+      const normalizeSkillLabel = value => String(value ?? "").toLowerCase().replace(/[^a-z]/g, "");
+      const rowLabel = normalizeSkillLabel(row.innerText || row.textContent);
+      const skill = skills.find(candidate => {
+        const typeLabel = normalizeSkillLabel(candidate.Type);
+        return typeLabel && rowLabel.includes(typeLabel);
+      });
 
       if (rowIndex < 0 || levelIndex < 0 || !skill ||
           typeof window.SkillChange !== "function") {
         if (!window.__bcShitSkillPipDiagnosticShown) {
           window.__bcShitSkillPipDiagnosticShown = true;
           console.warn("[BC-Shit Sliders] Could not map clicked DOM pip to a skill.", {
-            rowIndex, levelIndex, domRows: rows.length, validSkills: skills.map(s => s.Type),
+            rowIndex, rowLabel: row.innerText || row.textContent,
+            levelIndex, domRows: rows.length, validSkills: skills.map(s => s.Type),
             selectionSkills: selection?.Skill, skillChange: typeof window.SkillChange
           });
         }
@@ -1083,14 +1091,19 @@
         return;
       }
       const after = readSkillState();
+      // Re-run the currently open Information Sheet so its DOM reflects the new skill value.
+      if (typeof window.InformationSheetRun === "function") {
+        window.InformationSheetRun();
+      }
       console.info("[BC-Shit Sliders] SkillChange diagnostic", {
         character: window.Player?.Name,
+        rowIndex,
+        rowLabel: row.innerText || row.textContent,
         skill: skill.Type,
         requestedLevel: level,
         returnValue: result,
         before,
-        after,
-        selectionSkillAfter: skill
+        after
       });
     };
     document.addEventListener("click", addonSkillPipClick, true);
