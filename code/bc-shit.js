@@ -1107,9 +1107,106 @@
         after
       });
     };
+    // Reputation values are editable from the DOM Information Sheet while Sliders are enabled.
+    // The visible labels are localized/descriptive, so map them explicitly to game reputation types.
+    const addonReputationTypes = new Map([
+      ["d/s dominant", "Dominant"],
+      ["asylum nurse", "Asylum"],
+      ["gambling hall", "Gambling"],
+      ["house vincula", "HouseVincula"],
+      ["kidnappers league", "Kidnap"],
+      ["larp battles", "LARP"],
+      ["maid sorority", "Maid"]
+    ]);
+    const addonReputationValueClick = event => {
+      if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) return;
+      const screen = document.querySelector("#information-sheet-screen");
+      if (!screen || !screen.contains(event.target)) return;
+      const valueElement = event.target?.closest?.(".information-sheet-area-reputation .information-sheet-stat-value");
+      if (!valueElement || !screen.contains(valueElement) || valueElement.querySelector("input")) return;
+      const row = valueElement.closest(".information-sheet-stat");
+      const label = row?.querySelector(".information-sheet-stat-label")?.textContent
+        ?.trim().toLowerCase().replace(/\s*[—–-]\s*/g, " ").replace(/\s+/g, " ");
+      const reputationType = addonReputationTypes.get(label);
+      const player = window.Player;
+      const current = reputationType && typeof window.ReputationCharacterGet === "function"
+        ? window.ReputationCharacterGet(player, reputationType)
+        : player?.Reputation?.find(rep => rep?.Type === reputationType)?.Value;
+      if (!reputationType || !Number.isFinite(Number(current))) {
+        console.warn("[BC-Shit Sliders] Could not map reputation row to a player reputation.", {
+          label, reputationType, playerReputations: player?.Reputation
+        });
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      const originalText = valueElement.textContent;
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "-100";
+      input.max = "100";
+      input.step = "1";
+      input.value = String(Number(current));
+      input.setAttribute("aria-label", "Set " + (row.querySelector(".information-sheet-stat-label")?.textContent || "reputation"));
+      Object.assign(input.style, {
+        boxSizing: "border-box", width: "5.5em", maxWidth: "100%",
+        padding: "1px 3px", margin: "0", border: "1px solid currentColor",
+        borderRadius: "3px", background: "var(--information-sheet-background, #fff)",
+        color: "inherit", font: "inherit", textAlign: "inherit"
+      });
+      valueElement.textContent = "";
+      valueElement.appendChild(input);
+      const cancel = () => {
+        if (valueElement.contains(input)) valueElement.textContent = originalText;
+      };
+      input.addEventListener("keydown", keyEvent => {
+        if (keyEvent.key === "Escape") {
+          keyEvent.preventDefault();
+          keyEvent.stopPropagation();
+          cancel();
+          return;
+        }
+        if (keyEvent.key !== "Enter") return;
+        keyEvent.preventDefault();
+        keyEvent.stopPropagation();
+        const target = Number(input.value);
+        if (!Number.isInteger(target) || target < -100 || target > 100) {
+          input.setCustomValidity("Enter a whole number from -100 to 100.");
+          input.reportValidity();
+          input.addEventListener("input", () => input.setCustomValidity(""), { once: true });
+          return;
+        }
+        if (typeof window.ReputationChange !== "function") {
+          console.error("[BC-Shit Sliders] ReputationChange is unavailable.");
+          cancel();
+          return;
+        }
+        try {
+          const difference = target - Number(current);
+          if (difference !== 0) window.ReputationChange(reputationType, difference, true);
+          if (typeof window.InformationSheetLoadCharacter === "function") {
+            window.InformationSheetLoadCharacter(window.Player);
+          } else {
+            valueElement.textContent = String(target);
+          }
+          console.info("[BC-Shit Sliders] Reputation updated", {
+            type: reputationType, previous: Number(current), target, difference
+          });
+        } catch (error) {
+          console.error("[BC-Shit Sliders] Failed to update reputation.", error);
+          cancel();
+        }
+      });
+      input.addEventListener("blur", cancel, { once: true });
+      input.focus();
+      input.select();
+    };
+    document.addEventListener("click", addonReputationValueClick, true);
     document.addEventListener("click", addonSkillPipClick, true);
     restores.push(() => {
       document.removeEventListener("click", addonSkillPipClick, true);
+      document.removeEventListener("click", addonReputationValueClick, true);
       delete window.__bcShitSkillPipDiagnosticShown;
     });
     window.__bcShitSettingsMenuInstalled = true;
