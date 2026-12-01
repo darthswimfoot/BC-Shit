@@ -1296,6 +1296,14 @@
           addonMenuButton.width, addonMenuButton.height,
           "Addon Settings", "White"
         );
+        if (addonSlidersEnabled && typeof window.DrawButton === "function") {
+          const moneyY = addonMoneyProfileY(window.InformationSheetSelection);
+          window.DrawButton(
+            addonMoneyButton.x, moneyY - 34,
+            addonMoneyButton.width, addonMoneyButton.height,
+            "Edit Money", "White"
+          );
+        }
       }
       return result;
     };
@@ -1405,31 +1413,33 @@
       ["larp battles", "LARP"],
       ["maid sorority", "Maid"]
     ]);
-    // The player's money is drawn on the first Information Sheet profile page,
-    // directly below "Member for" (not inside the DOM stat/reputation sections).
-    // Recreate the game's vertical layout so the hitbox follows optional profile lines.
-    const addonMoneyProfileClick = () => {
-      const player = window.Player;
-      const selection = window.InformationSheetSelection;
-      if (!player || selection?.ID !== 0 || typeof window.MouseIn !== "function") return false;
-
-      let moneyY = 125 + 55; // Name line, then advance to the next line.
+    // The money line is canvas-rendered, unlike the DOM reputation rows.
+    // Add a visible button beside it so the edit target is unambiguous.
+    const addonMoneyButton = { x: 1010, width: 170, height: 44 };
+    const addonMoneyProfileY = selection => {
+      let moneyY = 125 + 55;
       if (typeof window.CharacterNickname === "function" &&
           selection.Name !== window.CharacterNickname(selection)) moneyY += 55;
       const currentTitle = typeof window.TitleGet === "function" ? window.TitleGet(selection) : "None";
       if (currentTitle !== "None") moneyY += 55;
       if (selection.MemberNumber != null) moneyY += 55;
-      moneyY += 75; // Pronouns line and the larger gap after it.
-      moneyY += 55; // "Member for" line; money is drawn on the following line.
-
-      if (!window.MouseIn(550, moneyY - 24, 450, 48)) return false;
+      moneyY += 75;
+      moneyY += 55;
+      return moneyY;
+    };
+    const addonMoneyProfileClick = () => {
+      const player = window.Player;
+      const selection = window.InformationSheetSelection;
+      if (!player || selection?.ID !== 0 || typeof window.MouseIn !== "function") return false;
+      const moneyY = addonMoneyProfileY(selection);
+      if (!window.MouseIn(addonMoneyButton.x, moneyY - 34,
+        addonMoneyButton.width, addonMoneyButton.height)) return false;
 
       const current = Number(player.Money);
       if (!Number.isSafeInteger(current) || current < 0) {
         console.warn("[BC-Shit Sliders] Could not read the player's money.", { money: player.Money });
         return true;
       }
-
       const entered = window.prompt("Set player money:", String(current));
       if (entered === null) return true;
       const target = Number(String(entered).trim());
@@ -1437,7 +1447,6 @@
         window.alert("Enter a whole number greater than or equal to 0.");
         return true;
       }
-
       try {
         player.Money = target;
         if (typeof window.ServerPlayerSync === "function") window.ServerPlayerSync();
