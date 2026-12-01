@@ -1544,13 +1544,11 @@
       input.focus();
       input.select();
     };
-    document.addEventListener("click", addonMoneyValueClick, true);
     document.addEventListener("click", addonReputationValueClick, true);
     document.addEventListener("click", addonSkillPipClick, true);
     restores.push(() => {
       document.removeEventListener("click", addonSkillPipClick, true);
       document.removeEventListener("click", addonReputationValueClick, true);
-      document.removeEventListener("click", addonMoneyValueClick, true);
       delete window.__bcShitSkillPipDiagnosticShown;
     });
     window.__bcShitSettingsMenuInstalled = true;
