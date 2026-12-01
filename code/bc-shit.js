@@ -1089,19 +1089,32 @@
     const originalInformationSheetRun = window.InformationSheetRun;
     const originalInformationSheetClick = window.InformationSheetClick;
     const originalDialogClick = typeof window.DialogClick === "function" ? window.DialogClick : null;
-    const originalDrawProcess = typeof window.DrawProcess === "function" ? window.DrawProcess : null;
+    const originalManagementRun = typeof window.ManagementRun === "function" ? window.ManagementRun : null;
+    const originalManagementClick = typeof window.ManagementClick === "function" ? window.ManagementClick : null;
     const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
-    if (originalDrawProcess) {
-      window.DrawProcess = function (...args) {
-        const result = originalDrawProcess.apply(this, args);
-        // Draw after the complete game frame, not just after DialogDraw.
-        // Club-management and other screen layers can otherwise paint over
-        // the replacement Exit button later in the same frame.
-        if (window.CurrentCharacter && window.CurrentCharacter.ID !== 0 &&
-            typeof window.DrawButton === "function") {
-          window.DrawButton(1885, 25, 90, 90, "", "White", "Icons/Exit.png", "Exit");
+    if (originalManagementRun) {
+      window.ManagementRun = function (...args) {
+        const result = originalManagementRun.apply(this, args);
+        // ManagementRun normally greys out/hides its room Exit button when
+        // Player.CanWalk() is false. Keep that same native button available.
+        if (!window.Player?.CanWalk?.() && typeof window.DrawButton === "function") {
+          window.DrawButton(1885, 25, 90, 90, "", "White", "Icons/Exit.png");
         }
         return result;
+      };
+    }
+    if (originalManagementClick) {
+      window.ManagementClick = function (...args) {
+        // Match the room's existing Exit hitbox, but do not gate it on CanWalk.
+        if (window.MouseX >= 1885 && window.MouseX <= 1975 &&
+            window.MouseY >= 25 && window.MouseY <= 115 &&
+            window.CurrentCharacter == null) {
+          if (typeof window.CommonSetScreen === "function") {
+            window.CommonSetScreen("Room", "MainHall");
+          }
+          return;
+        }
+        return originalManagementClick.apply(this, args);
       };
     }
     if (originalDialogClick) {
@@ -1352,7 +1365,8 @@
       window.InformationSheetRun = originalInformationSheetRun;
       window.InformationSheetClick = originalInformationSheetClick;
       if (originalDialogClick) window.DialogClick = originalDialogClick;
-      if (originalDrawProcess) window.DrawProcess = originalDrawProcess;
+      if (originalManagementRun) window.ManagementRun = originalManagementRun;
+      if (originalManagementClick) window.ManagementClick = originalManagementClick;
       if (originalPrivateLoadCharacter) window.PrivateLoadCharacter = originalPrivateLoadCharacter;
       addonSetTieAnyNpc(false);
       delete window.__bcShitSettingsMenuInstalled;
