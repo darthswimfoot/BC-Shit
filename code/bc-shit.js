@@ -1128,14 +1128,26 @@
       const row = valueElement.closest(".information-sheet-stat");
       const label = row?.querySelector(".information-sheet-stat-label")?.textContent
         ?.trim().toLowerCase().replace(/\s*[—–-]\s*/g, " ").replace(/\s+/g, " ");
-      const reputationType = addonReputationTypes.get(label);
+      const reputationType = addonReputationTypes.get(label) || (/^d\/s\b/.test(label || "") ? "Dominant" : undefined);
       const player = window.Player;
-      const current = reputationType && typeof window.ReputationCharacterGet === "function"
-        ? window.ReputationCharacterGet(player, reputationType)
-        : player?.Reputation?.find(rep => rep?.Type === reputationType)?.Value;
+      let current;
+      if (reputationType && typeof window.ReputationCharacterGet === "function") {
+        try {
+          current = window.ReputationCharacterGet(player, reputationType);
+        } catch (error) {
+          console.warn("[BC-Shit Sliders] ReputationCharacterGet failed; falling back to Player.Reputation.", error);
+        }
+      }
+      if (!Number.isFinite(Number(current))) {
+        current = player?.Reputation?.find(rep => rep?.Type === reputationType)?.Value;
+      }
       if (!reputationType || !Number.isFinite(Number(current))) {
         console.warn("[BC-Shit Sliders] Could not map reputation row to a player reputation.", {
-          label, reputationType, playerReputations: player?.Reputation
+          label,
+          rawLabel: row?.querySelector(".information-sheet-stat-label")?.textContent,
+          reputationType,
+          current,
+          playerReputations: player?.Reputation
         });
         return;
       }
