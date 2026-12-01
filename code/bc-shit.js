@@ -1425,7 +1425,7 @@
       }
       const left = rect.left + rect.width * (615 / 1915);
       const top = rect.top + rect.height * (157 / 955);
-      const width = rect.width * (100 / 1915);
+      const width = rect.width * (300 / 1915);
       const height = rect.height * (30 / 955);
       Object.assign(addonMoneyEditButton.style, {
         display: "block",
