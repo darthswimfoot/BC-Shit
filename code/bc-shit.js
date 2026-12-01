@@ -954,10 +954,12 @@
   let addonTieAnyNpcEnabled = false;
   let addonMenuOverlay = null;
   const addonNpcAllowItemOriginals = new WeakMap();
+  const addonNpcAllowItemTouched = new Set();
   const addonEnableNpcItemAccess = character => {
     if (!addonTieAnyNpcEnabled || !character || typeof character !== "object") return;
     if (!addonNpcAllowItemOriginals.has(character)) {
       addonNpcAllowItemOriginals.set(character, character.AllowItem);
+      addonNpcAllowItemTouched.add(character);
     }
     character.AllowItem = true;
   };
@@ -967,18 +969,13 @@
       // Restore each character's previous permission when the cheat is switched off.
       // WeakMap entries are intentionally kept weakly keyed and are harmless afterward.
       // Characters encountered again while disabled will be left to the game's own rules.
-      if (window.CurrentCharacter && addonNpcAllowItemOriginals.has(window.CurrentCharacter)) {
-        window.CurrentCharacter.AllowItem = addonNpcAllowItemOriginals.get(window.CurrentCharacter);
-        addonNpcAllowItemOriginals.delete(window.CurrentCharacter);
-      }
-      if (Array.isArray(window.PrivateCharacter)) {
-        for (const character of window.PrivateCharacter) {
-          if (character && addonNpcAllowItemOriginals.has(character)) {
-            character.AllowItem = addonNpcAllowItemOriginals.get(character);
-            addonNpcAllowItemOriginals.delete(character);
-          }
+      for (const character of addonNpcAllowItemTouched) {
+        if (character && addonNpcAllowItemOriginals.has(character)) {
+          character.AllowItem = addonNpcAllowItemOriginals.get(character);
+          addonNpcAllowItemOriginals.delete(character);
         }
       }
+      addonNpcAllowItemTouched.clear();
     } else {
       addonEnableNpcItemAccess(window.CurrentCharacter);
       if (Array.isArray(window.PrivateCharacter)) {
