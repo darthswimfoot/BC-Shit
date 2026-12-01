@@ -1111,7 +1111,7 @@
     // The visible labels are localized/descriptive, so map them explicitly to game reputation types.
     const addonReputationTypes = new Map([
       ["d/s dominant", "Dominant"],
-      ["d/s submissive", "Submissive"],
+      ["d/s submissive", "Dominant"],
       ["asylum nurse", "Asylum"],
       ["gambling hall", "Gambling"],
       ["house vincula", "HouseVincula"],
