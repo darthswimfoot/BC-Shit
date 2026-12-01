@@ -1404,17 +1404,16 @@
       ["larp battles", "LARP"],
       ["maid sorority", "Maid"]
     ]);
-    // Money is painted onto MainCanvas by DrawTextFit, unlike reputation,
-    // which is real DOM. Capture the actual Money draw call and position a DOM
-    // edit target over that exact line.
-    let addonMoneyTextRect = null;
+    // The money line is canvas-rendered. Use the user's measured screenshot coordinates
+    // (canvas approximately 1915x955; money top-left 615x157; target 100x30)
+    // as normalized canvas percentages instead of relying on DrawTextFit interception.
     let addonMoneyEditButton = null;
     let addonMoneyEditInput = null;
     const addonGetMainCanvas = () => window.MainCanvas?.canvas || document.getElementById("MainCanvas");
     const addonUpdateMoneyEditorPosition = () => {
       const canvas = addonGetMainCanvas();
       const rect = canvas?.getBoundingClientRect();
-      if (!addonMoneyEditButton || !addonMoneyTextRect || !canvas || !rect?.width || !rect?.height) {
+      if (!addonMoneyEditButton || !canvas || !rect?.width || !rect?.height) {
         if (addonMoneyEditButton) addonMoneyEditButton.style.display = "none";
         return;
       }
@@ -1424,22 +1423,23 @@
         addonMoneyEditInput = null;
         return;
       }
-      const scaleX = rect.width / canvas.width;
-      const scaleY = rect.height / canvas.height;
-      const r = addonMoneyTextRect;
+      const left = rect.left + rect.width * (615 / 1915);
+      const top = rect.top + rect.height * (157 / 955);
+      const width = rect.width * (100 / 1915);
+      const height = rect.height * (30 / 955);
       Object.assign(addonMoneyEditButton.style, {
         display: "block",
-        left: (rect.left + r.x * scaleX) + "px",
-        top: (rect.top + (r.y - 39) * scaleY) + "px",
-        width: (r.width * scaleX) + "px",
-        height: (46 * scaleY) + "px"
+        left: left + "px",
+        top: top + "px",
+        width: width + "px",
+        height: height + "px"
       });
       if (addonMoneyEditInput) {
         Object.assign(addonMoneyEditInput.style, {
-          left: (rect.left + r.x * scaleX) + "px",
-          top: (rect.top + (r.y - 39) * scaleY) + "px",
-          width: (Math.min(r.width, 300) * scaleX) + "px",
-          height: (46 * scaleY) + "px"
+          left: left + "px",
+          top: top + "px",
+          width: Math.max(width, 100) + "px",
+          height: Math.max(height, 30) + "px"
         });
       }
     };
@@ -1473,7 +1473,7 @@
           position: "fixed", zIndex: "100001", boxSizing: "border-box",
           padding: "2px 8px", border: "2px solid #555",
           borderRadius: "4px", background: "#fff", color: "#111",
-          font: "24px Arial, sans-serif", textAlign: "left"
+          font: "18px Arial, sans-serif", textAlign: "left"
         });
         const cancel = () => {
           if (addonMoneyEditInput === input) addonMoneyEditInput = null;
@@ -1514,26 +1514,10 @@
       document.body.appendChild(addonMoneyEditButton);
     };
     addonEnsureMoneyEditButton();
-    if (typeof window.DrawTextFit === "function" && !window.__bcShitMoneyDrawWrapped) {
-      const originalDrawTextFit = window.DrawTextFit;
-      window.DrawTextFit = function (Text, X, Y, Width, Color, BackColor, ...args) {
-        const result = originalDrawTextFit.apply(this, [Text, X, Y, Width, Color, BackColor, ...args]);
-        const selection = window.InformationSheetSelection;
-        const moneyLabel = typeof window.TextGet === "function" ? window.TextGet("Money") : "Money";
-        const rendered = String(Text ?? "");
-        if (selection?.ID === 0 && rendered.startsWith(moneyLabel + " ") && rendered.endsWith(" $")) {
-          addonMoneyTextRect = { x: Number(X), y: Number(Y), width: Number(Width) };
-        }
-        return result;
-      };
-      window.__bcShitMoneyDrawWrapped = true;
-      restores.push(() => {
-        window.DrawTextFit = originalDrawTextFit;
-        delete window.__bcShitMoneyDrawWrapped;
-        addonMoneyEditButton?.remove();
-        addonMoneyEditInput?.remove();
-      });
-    }
+    restores.push(() => {
+      addonMoneyEditButton?.remove();
+      addonMoneyEditInput?.remove();
+    });
 
     const addonReputationValueClick = event => {
       if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) return;
