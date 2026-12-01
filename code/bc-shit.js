@@ -730,7 +730,8 @@
     const updateNpcTools = () => {
       const npc = window.CharacterAppearanceSelection;
       const visible = window.CurrentScreen === "Appearance" && npc &&
-        npc.ID !== 0 && window.PrivateCharacterNewClothes === npc;
+        npc.ID !== 0 && window.PrivateCharacterNewClothes === npc &&
+        Array.isArray(window.PrivateCharacter) && window.PrivateCharacter.includes(npc);
       npcTools.style.display = visible ? "flex" : "none";
       if (!visible) return;
       toolButtons.collar.style.display = slaveCollarFor(npc) ? "" : "none";
@@ -773,9 +774,11 @@
             typeof window.DrawButton === "function") {
           const bx = Math.max(0, Math.min(1900, Number(x) + 350 * (Number(zoom) || 1)));
           const by = Math.max(0, Number(y) + 20);
+          const dressX = bx + 74 <= 1930 ? bx + 74 : Math.max(0, bx - 74);
           const key = String(character.ID) + ":" + character.Name;
-          roomNpcButtons.set(key, { character, x: bx, y: by, seen: Date.now() });
+          roomNpcButtons.set(key, { character, x: bx, y: by, dressX, dressY: by, seen: Date.now() });
           window.DrawButton(bx, by, 70, 70, "", "White", "Icons/Private.png", "Bring to Private Room");
+          window.DrawButton(dressX, by, 70, 70, "", "White", "Icons/Dress.png", "Change Clothes");
         }
         return result;
       };
@@ -867,7 +870,24 @@
         window.alert("Could not prepare NPC recruitment.");
       }
     };
-    const onRecruitCanvasClick = event => {
+    const requestNpcDress = npc => {
+      if (!npc || npc.ID === 0 || !Array.isArray(npc.Appearance)) return;
+      if (typeof window.CharacterAppearanceLoadCharacter !== "function") {
+        window.alert("The game's NPC clothing editor is unavailable.");
+        return;
+      }
+      const previousTarget = window.PrivateCharacterNewClothes;
+      try {
+        // Reuse the same target flag and appearance editor as the Private Room Dress button.
+        window.PrivateCharacterNewClothes = npc;
+        window.CharacterAppearanceLoadCharacter(npc);
+      } catch (error) {
+        window.PrivateCharacterNewClothes = previousTarget;
+        console.error("[BC-Shit] Could not open NPC clothing editor:", error);
+        window.alert("Could not open the NPC clothing editor.");
+      }
+    };
+    const onRoomNpcActionCanvasClick = event => {
       if (window.CurrentModule !== "Room" || window.CurrentScreen === "Private" ||
           window.CurrentScreen === "Appearance") return;
       const canvas = event.target;
@@ -877,15 +897,20 @@
       const my = (event.clientY - rect.top) * 1000 / rect.height;
       for (const button of roomNpcButtons.values()) {
         if (Date.now() - button.seen > 500) continue;
-        if (mx >= button.x && mx <= button.x + 70 && my >= button.y && my <= button.y + 70) {
+        const inDressButton = mx >= button.dressX && mx <= button.dressX + 70 &&
+          my >= button.dressY && my <= button.dressY + 70;
+        const inRecruitButton = mx >= button.x && mx <= button.x + 70 &&
+          my >= button.y && my <= button.y + 70;
+        if (inDressButton || inRecruitButton) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          requestRecruit(button.character);
+          if (inDressButton) requestNpcDress(button.character);
+          else requestRecruit(button.character);
           return;
         }
       }
     };
-    document.addEventListener("click", onRecruitCanvasClick, true);
+    document.addEventListener("click", onRoomNpcActionCanvasClick, true);
     const recruitInterval = setInterval(() => {
       recruitButton.style.display = "none";
     }, 250);
@@ -898,7 +923,7 @@
       npcTools.remove();
       clearInterval(recruitInterval);
       recruitButton.remove();
-      document.removeEventListener("click", onRecruitCanvasClick, true);
+      document.removeEventListener("click", onRoomNpcActionCanvasClick, true);
       if (typeof originalDrawCharacterForRecruit === "function") window.DrawCharacter = originalDrawCharacterForRecruit;
       if (typeof originalPrivateLoadForRecruit === "function") window.PrivateLoad = originalPrivateLoadForRecruit;
       delete window.__bcShitNpcDressButtonInstalled;
