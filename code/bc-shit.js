@@ -908,6 +908,105 @@
     npcDressButtonInstalled = true;
   }
 
+
+  // Addon Settings menu: available from the player's own Information Sheet.
+  const addonMenuTexture = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@ee2a6d3d5db9eb82187572a0ec95cb4a4bc4cb99/sprites/menu.png";
+  const addonMenuButton = { x: 80, y: 20, width: 260, height: 70 };
+  let addonMenuOverlay = null;
+  const closeAddonMenu = () => {
+    if (addonMenuOverlay) addonMenuOverlay.remove();
+    addonMenuOverlay = null;
+  };
+  const openAddonMenu = () => {
+    if (addonMenuOverlay) return;
+    const overlay = document.createElement("div");
+    overlay.id = "bc-shit-settings-menu";
+    Object.assign(overlay.style, {
+      position: "fixed", inset: "0", width: "100vw", height: "100vh",
+      zIndex: "2147483000", overflow: "hidden", background: "#000"
+    });
+
+    const background = document.createElement("img");
+    background.src = addonMenuTexture;
+    background.alt = "";
+    Object.assign(background.style, {
+      position: "absolute", inset: "0", width: "100%", height: "100%",
+      objectFit: "fill", userSelect: "none", pointerEvents: "none"
+    });
+    overlay.appendChild(background);
+
+    const makeMenuButton = (label, styles) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      Object.assign(button.style, {
+        position: "absolute", border: "2px solid rgba(255,255,255,0.9)",
+        borderRadius: "8px", padding: "14px 28px",
+        color: "#fff", background: "rgba(20,20,25,0.88)",
+        font: "bold 22px Arial, sans-serif", cursor: "pointer",
+        textShadow: "0 1px 3px #000", boxShadow: "0 2px 10px rgba(0,0,0,0.5)",
+        ...styles
+      });
+      return button;
+    };
+
+    const cheatsButton = makeMenuButton("Cheats", {
+      left: "50%", top: "50%", transform: "translate(-50%, -50%)",
+      minWidth: "220px", minHeight: "76px"
+    });
+    // The Cheats submenu is intentionally a placeholder for now.
+    cheatsButton.addEventListener("click", () => {});
+    overlay.appendChild(cheatsButton);
+
+    const exitButton = makeMenuButton("✕", {
+      top: "28px", right: "28px", width: "58px", height: "58px",
+      padding: "0", fontSize: "28px", lineHeight: "1"
+    });
+    exitButton.setAttribute("aria-label", "Exit Addon Settings");
+    exitButton.title = "Exit";
+    exitButton.addEventListener("click", closeAddonMenu);
+    overlay.appendChild(exitButton);
+
+    document.body.appendChild(overlay);
+    addonMenuOverlay = overlay;
+  };
+
+  if (typeof window.InformationSheetRun === "function" &&
+      typeof window.InformationSheetClick === "function" &&
+      !window.__bcShitSettingsMenuInstalled) {
+    const originalInformationSheetRun = window.InformationSheetRun;
+    const originalInformationSheetClick = window.InformationSheetClick;
+    window.InformationSheetRun = function (...args) {
+      const result = originalInformationSheetRun.apply(this, args);
+      if (window.InformationSheetSelection?.ID === 0) {
+        window.DrawButton(
+          addonMenuButton.x, addonMenuButton.y,
+          addonMenuButton.width, addonMenuButton.height,
+          "Addon Settings", "White"
+        );
+      }
+      return result;
+    };
+    window.InformationSheetClick = function (...args) {
+      if (window.InformationSheetSelection?.ID === 0 &&
+          window.MouseIn(addonMenuButton.x, addonMenuButton.y,
+            addonMenuButton.width, addonMenuButton.height)) {
+        openAddonMenu();
+        return;
+      }
+      return originalInformationSheetClick.apply(this, args);
+    };
+    window.__bcShitSettingsMenuInstalled = true;
+    restores.push(() => {
+      closeAddonMenu();
+      window.InformationSheetRun = originalInformationSheetRun;
+      window.InformationSheetClick = originalInformationSheetClick;
+      delete window.__bcShitSettingsMenuInstalled;
+    });
+  } else {
+    console.warn("[BC-Shit] Could not attach Addon Settings to the profile screen.");
+  }
+
   window.__bcShitHeadTailsInstalled = true;
   window.__restoreBCShitHeadTails = () => {
     restores.reverse().forEach(restore => restore());
