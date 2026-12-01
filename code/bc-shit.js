@@ -1091,9 +1091,10 @@
         return;
       }
       const after = readSkillState();
-      // Re-run the currently open Information Sheet so its DOM reflects the new skill value.
-      if (typeof window.InformationSheetRun === "function") {
-        window.InformationSheetRun();
+      // R133's DOM Information Sheet is reloaded from the character data.
+      // InformationSheetRun is the legacy screen runner and does not rebuild the DOM pips.
+      if (typeof window.InformationSheetLoadCharacter === "function") {
+        window.InformationSheetLoadCharacter(window.Player);
       }
       console.info("[BC-Shit Sliders] SkillChange diagnostic", {
         character: window.Player?.Name,
