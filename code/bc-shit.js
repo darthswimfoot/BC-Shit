@@ -951,7 +951,41 @@
   const addonMenuTexture = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@ee2a6d3d5db9eb82187572a0ec95cb4a4bc4cb99/sprites/menu.png";
   const addonMenuButton = { x: 750, y: 0, width: 500, height: 36 };
   let addonSlidersEnabled = false;
+  let addonTieAnyNpcEnabled = false;
   let addonMenuOverlay = null;
+  const addonNpcAllowItemOriginals = new WeakMap();
+  const addonEnableNpcItemAccess = character => {
+    if (!addonTieAnyNpcEnabled || !character || typeof character !== "object") return;
+    if (!addonNpcAllowItemOriginals.has(character)) {
+      addonNpcAllowItemOriginals.set(character, character.AllowItem);
+    }
+    character.AllowItem = true;
+  };
+  const addonSetTieAnyNpc = enabled => {
+    addonTieAnyNpcEnabled = !!enabled;
+    if (!addonTieAnyNpcEnabled) {
+      // Restore each character's previous permission when the cheat is switched off.
+      // WeakMap entries are intentionally kept weakly keyed and are harmless afterward.
+      // Characters encountered again while disabled will be left to the game's own rules.
+      if (window.CurrentCharacter && addonNpcAllowItemOriginals.has(window.CurrentCharacter)) {
+        window.CurrentCharacter.AllowItem = addonNpcAllowItemOriginals.get(window.CurrentCharacter);
+        addonNpcAllowItemOriginals.delete(window.CurrentCharacter);
+      }
+      if (Array.isArray(window.PrivateCharacter)) {
+        for (const character of window.PrivateCharacter) {
+          if (character && addonNpcAllowItemOriginals.has(character)) {
+            character.AllowItem = addonNpcAllowItemOriginals.get(character);
+            addonNpcAllowItemOriginals.delete(character);
+          }
+        }
+      }
+    } else {
+      addonEnableNpcItemAccess(window.CurrentCharacter);
+      if (Array.isArray(window.PrivateCharacter)) {
+        for (const character of window.PrivateCharacter) addonEnableNpcItemAccess(character);
+      }
+    }
+  };
   const closeAddonMenu = () => {
     if (addonMenuOverlay) addonMenuOverlay.remove();
     addonMenuOverlay = null;
@@ -1001,27 +1035,41 @@
     });
     backButton.addEventListener("click", () => {
       cheatsButton.style.display = "";
-      slidersButton.style.display = "none";
+      cheatButtons.style.display = "none";
       backButton.style.display = "none";
     });
     overlay.appendChild(backButton);
 
+    const cheatButtons = document.createElement("div");
+    Object.assign(cheatButtons.style, {
+      position: "absolute", left: "50%", top: "50%",
+      transform: "translate(-50%, -50%)", display: "none",
+      flexDirection: "row", alignItems: "center", justifyContent: "center",
+      gap: "36px", width: "max-content", maxWidth: "calc(100vw - 40px)"
+    });
     const slidersButton = makeMenuButton(
       addonSlidersEnabled ? "Disable Sliders" : "Enable Sliders",
-      {
-        left: "50%", top: "50%", transform: "translate(-50%, -50%)",
-        minWidth: "300px", minHeight: "76px", display: "none"
-      }
+      { position: "relative", minWidth: "300px", minHeight: "76px", padding: "14px 22px" }
     );
     slidersButton.addEventListener("click", () => {
       addonSlidersEnabled = !addonSlidersEnabled;
       slidersButton.textContent = addonSlidersEnabled ? "Disable Sliders" : "Enable Sliders";
     });
-    overlay.appendChild(slidersButton);
+    const tieAnyNpcButton = makeMenuButton(
+      addonTieAnyNpcEnabled ? "Stop Tying Any NPC" : "Tie Any NPC",
+      { position: "relative", minWidth: "300px", minHeight: "76px", padding: "14px 22px" }
+    );
+    tieAnyNpcButton.addEventListener("click", () => {
+      addonSetTieAnyNpc(!addonTieAnyNpcEnabled);
+      tieAnyNpcButton.textContent = addonTieAnyNpcEnabled ? "Stop Tying Any NPC" : "Tie Any NPC";
+    });
+    cheatButtons.appendChild(slidersButton);
+    cheatButtons.appendChild(tieAnyNpcButton);
+    overlay.appendChild(cheatButtons);
 
     cheatsButton.addEventListener("click", () => {
       cheatsButton.style.display = "none";
-      slidersButton.style.display = "";
+      cheatButtons.style.display = "flex";
       backButton.style.display = "";
     });
 
@@ -1043,6 +1091,23 @@
       !window.__bcShitSettingsMenuInstalled) {
     const originalInformationSheetRun = window.InformationSheetRun;
     const originalInformationSheetClick = window.InformationSheetClick;
+    const originalDialogClick = typeof window.DialogClick === "function" ? window.DialogClick : null;
+    const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
+    if (originalDialogClick) {
+      window.DialogClick = function (...args) {
+        addonEnableNpcItemAccess(window.CurrentCharacter);
+        return originalDialogClick.apply(this, args);
+      };
+    }
+    if (originalPrivateLoadCharacter) {
+      window.PrivateLoadCharacter = function (...args) {
+        const result = originalPrivateLoadCharacter.apply(this, args);
+        if (addonTieAnyNpcEnabled && Array.isArray(window.PrivateCharacter)) {
+          for (const character of window.PrivateCharacter) addonEnableNpcItemAccess(character);
+        }
+        return result;
+      };
+    }
     window.InformationSheetRun = function (...args) {
       const result = originalInformationSheetRun.apply(this, args);
       if (window.InformationSheetSelection?.ID === 0) {
@@ -1266,6 +1331,9 @@
       closeAddonMenu();
       window.InformationSheetRun = originalInformationSheetRun;
       window.InformationSheetClick = originalInformationSheetClick;
+      if (originalDialogClick) window.DialogClick = originalDialogClick;
+      if (originalPrivateLoadCharacter) window.PrivateLoadCharacter = originalPrivateLoadCharacter;
+      addonSetTieAnyNpc(false);
       delete window.__bcShitSettingsMenuInstalled;
     });
   } else {
