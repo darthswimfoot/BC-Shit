@@ -1088,24 +1088,6 @@
       !window.__bcShitSettingsMenuInstalled) {
     const originalInformationSheetRun = window.InformationSheetRun;
     const originalInformationSheetClick = window.InformationSheetClick;
-    const originalDialogMenuButtonBuild = typeof window.DialogMenuButtonBuild === "function"
-      ? window.DialogMenuButtonBuild : null;
-    if (originalDialogMenuButtonBuild) {
-      window.DialogMenuButtonBuild = function (...args) {
-        const result = originalDialogMenuButtonBuild.apply(this, args);
-        // R133 can mark the character-menu Exit control as ExitDisabled.
-        // That disables both its appearance and its native click action.
-        // Normalize only that navigation control; leave all item-action
-        // restrictions and other disabled buttons untouched.
-        if (Array.isArray(window.DialogMenuButton)) {
-          window.DialogMenuButton = window.DialogMenuButton.map(button =>
-            /^ExitDisabled(?:For\w+)?$/u.test(String(button)) ? "Exit" : button
-          );
-        }
-        return result;
-      };
-    }
-    const originalDialogClick = typeof window.DialogClick === "function" ? window.DialogClick : null;
     const originalManagementRun = typeof window.ManagementRun === "function" ? window.ManagementRun : null;
     const originalManagementClick = typeof window.ManagementClick === "function" ? window.ManagementClick : null;
     const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
@@ -1145,21 +1127,6 @@
           return addonRunWithWalkAccess(originalManagementClick, this, args);
         }
         return originalManagementClick.apply(this, args);
-      };
-    }
-    if (originalDialogClick) {
-      window.DialogClick = function (...args) {
-        const character = window.CurrentCharacter;
-        addonEnableNpcItemAccess(character);
-        // Give the always-visible NPC Exit button priority over the game's
-        // dialogue and inventory click handlers.
-        if (character && character.ID !== 0 &&
-            window.MouseX >= 1885 && window.MouseX <= 1975 &&
-            window.MouseY >= 25 && window.MouseY <= 115) {
-          if (typeof window.DialogLeave === "function") window.DialogLeave();
-          return;
-        }
-        return originalDialogClick.apply(this, args);
       };
     }
     if (originalPrivateLoadCharacter) {
@@ -1394,8 +1361,6 @@
       closeAddonMenu();
       window.InformationSheetRun = originalInformationSheetRun;
       window.InformationSheetClick = originalInformationSheetClick;
-      if (originalDialogMenuButtonBuild) window.DialogMenuButtonBuild = originalDialogMenuButtonBuild;
-      if (originalDialogClick) window.DialogClick = originalDialogClick;
       if (originalManagementRun) window.ManagementRun = originalManagementRun;
       if (originalManagementClick) window.ManagementClick = originalManagementClick;
       if (originalPrivateLoadCharacter) window.PrivateLoadCharacter = originalPrivateLoadCharacter;
