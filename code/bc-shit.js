@@ -1081,7 +1081,7 @@
 
     cheatsButton.addEventListener("click", () => {
       cheatsButton.style.display = "none";
-      cheatButtons.style.display = "flex";
+      cheatButtons.style.display = "grid";
       backButton.style.display = "";
     });
 
@@ -1116,19 +1116,21 @@
       const originalDialogStruggleStart = window.DialogStruggleStart;
       window.DialogStruggleStart = function (character, action, previousItem, nextItem, ...args) {
         const result = originalDialogStruggleStart.apply(this, [character, action, previousItem, nextItem, ...args]);
-        if (!addonInstaBindEnabled || !nextItem || !window.StruggleMinigameStop ||
-            window.StruggleProgressCurrentMinigame !== "Strength") return result;
+        if (!addonInstaBindEnabled || !nextItem) return result;
 
+        const strengthMinigameRunning = window.StruggleProgressCurrentMinigame === "Strength";
         const completion = {
           Progress: 100,
           PrevItem: previousItem,
           NextItem: nextItem,
-          Skill: Number(window.StruggleProgressSkill) || 0,
-          Attempts: Number(window.StruggleProgressStruggleCount) || 0,
+          Skill: strengthMinigameRunning ? (Number(window.StruggleProgressSkill) || 0) : 0,
+          Attempts: strengthMinigameRunning ? (Number(window.StruggleProgressStruggleCount) || 0) : 0,
           Interrupted: false,
           Auto: true
         };
-        window.StruggleMinigameStop();
+        if (strengthMinigameRunning && typeof window.StruggleMinigameStop === "function") {
+          window.StruggleMinigameStop();
+        }
         window.DialogStruggleStop(character, "Strength", completion);
         return result;
       };
