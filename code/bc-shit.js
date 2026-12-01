@@ -1113,6 +1113,7 @@
       ["d/s dominant", "Dominant"],
       ["d/s submissive", "Dominant"],
       ["asylum nurse", "Asylum"],
+      ["asylum patient", "Asylum"],
       ["gambling hall", "Gambling"],
       ["house vincula", "HouseVincula"],
       ["kidnappers league", "Kidnap"],
