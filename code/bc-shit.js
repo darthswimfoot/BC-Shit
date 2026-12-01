@@ -952,6 +952,7 @@
   const addonMenuButton = { x: 750, y: 0, width: 500, height: 36 };
   let addonSlidersEnabled = false;
   let addonTieAnyNpcEnabled = false;
+  let addonInstaBindEnabled = false;
   let addonMenuOverlay = null;
   const addonNpcAllowItemOriginals = new WeakMap();
   const addonNpcAllowItemTouched = new Set();
@@ -1041,12 +1042,14 @@
     Object.assign(cheatButtons.style, {
       position: "absolute", left: "50%", top: "50%",
       transform: "translate(-50%, -50%)", display: "none",
-      flexDirection: "row", alignItems: "center", justifyContent: "center",
-      gap: "36px", width: "max-content", maxWidth: "calc(100vw - 40px)"
+      gridTemplateColumns: "minmax(260px, 300px) minmax(260px, 300px)",
+      gridTemplateRows: "76px 76px", columnGap: "36px", rowGap: "28px",
+      alignItems: "center", justifyItems: "stretch",
+      width: "max-content", maxWidth: "calc(100vw - 40px)"
     });
     const slidersButton = makeMenuButton(
       addonSlidersEnabled ? "Disable Sliders" : "Enable Sliders",
-      { position: "relative", minWidth: "300px", minHeight: "76px", padding: "14px 22px" }
+      { position: "relative", gridColumn: "1 / span 2", justifySelf: "center", minWidth: "300px", minHeight: "76px", padding: "14px 22px" }
     );
     slidersButton.addEventListener("click", () => {
       addonSlidersEnabled = !addonSlidersEnabled;
@@ -1060,8 +1063,20 @@
       addonSetTieAnyNpc(!addonTieAnyNpcEnabled);
       tieAnyNpcButton.textContent = addonTieAnyNpcEnabled ? "Stop Tying Any NPC" : "Tie Any NPC";
     });
+    tieAnyNpcButton.style.gridColumn = "1";
+    tieAnyNpcButton.style.gridRow = "2";
+    const instaBindButton = makeMenuButton(
+      addonInstaBindEnabled ? "Turn Insta-Bind Off" : "Turn Insta-Bind On",
+      { position: "relative", gridColumn: "2", gridRow: "2", minWidth: "300px", minHeight: "76px", padding: "14px 22px" }
+    );
+    instaBindButton.addEventListener("click", () => {
+      addonInstaBindEnabled = !addonInstaBindEnabled;
+      instaBindButton.textContent = addonInstaBindEnabled ? "Turn Insta-Bind Off" : "Turn Insta-Bind On";
+    });
     cheatButtons.appendChild(slidersButton);
     cheatButtons.appendChild(tieAnyNpcButton);
+    cheatButtons.appendChild(instaBindButton);
+    cheatButtons.style.display = "none";
     overlay.appendChild(cheatButtons);
 
     cheatsButton.addEventListener("click", () => {
@@ -1091,6 +1106,34 @@
     const originalManagementRun = typeof window.ManagementRun === "function" ? window.ManagementRun : null;
     const originalManagementClick = typeof window.ManagementClick === "function" ? window.ManagementClick : null;
     const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
+
+    // Insta-Bind completes item-application struggle checks immediately while
+    // preserving the game's normal completion callback, item wear, reactions,
+    // chat action, and dialog cleanup. Removal/escape actions remain untouched.
+    if (typeof window.DialogStruggleStart === "function" &&
+        typeof window.DialogStruggleStop === "function" &&
+        !window.__bcShitInstaBindWrapped) {
+      const originalDialogStruggleStart = window.DialogStruggleStart;
+      window.DialogStruggleStart = function (character, action, previousItem, nextItem, ...args) {
+        const result = originalDialogStruggleStart.apply(this, [character, action, previousItem, nextItem, ...args]);
+        if (!addonInstaBindEnabled || !nextItem || !window.StruggleMinigameStop ||
+            window.StruggleProgressCurrentMinigame !== "Strength") return result;
+
+        const completion = {
+          Progress: 100,
+          PrevItem: previousItem,
+          NextItem: nextItem,
+          Skill: Number(window.StruggleProgressSkill) || 0,
+          Attempts: Number(window.StruggleProgressStruggleCount) || 0,
+          Interrupted: false,
+          Auto: true
+        };
+        window.StruggleMinigameStop();
+        window.DialogStruggleStop(character, "Strength", completion);
+        return result;
+      };
+      window.__bcShitInstaBindWrapped = true;
+    }
 
     // Counter-trigger for the game's DOM-based dialogue Exit button.
     // When an NPC dialogue is active, the top-right "Back to character"
