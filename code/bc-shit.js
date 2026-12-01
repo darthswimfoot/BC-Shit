@@ -911,7 +911,8 @@
 
   // Addon Settings menu: available from the player's own Information Sheet.
   const addonMenuTexture = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@ee2a6d3d5db9eb82187572a0ec95cb4a4bc4cb99/sprites/menu.png";
-  const addonMenuButton = { x: 80, y: 20, width: 260, height: 70 };
+  const addonMenuButton = { x: 750, y: 0, width: 500, height: 36 };
+  let addonSlidersEnabled = false;
   let addonMenuOverlay = null;
   const closeAddonMenu = () => {
     if (addonMenuOverlay) addonMenuOverlay.remove();
@@ -954,9 +955,37 @@
       left: "50%", top: "50%", transform: "translate(-50%, -50%)",
       minWidth: "220px", minHeight: "76px"
     });
-    // The Cheats submenu is intentionally a placeholder for now.
-    cheatsButton.addEventListener("click", () => {});
     overlay.appendChild(cheatsButton);
+
+    const backButton = makeMenuButton("Back", {
+      top: "28px", left: "28px", minWidth: "100px", height: "58px",
+      padding: "0 16px", fontSize: "18px", display: "none"
+    });
+    backButton.addEventListener("click", () => {
+      cheatsButton.style.display = "";
+      slidersButton.style.display = "none";
+      backButton.style.display = "none";
+    });
+    overlay.appendChild(backButton);
+
+    const slidersButton = makeMenuButton(
+      addonSlidersEnabled ? "Disable Sliders" : "Enable Sliders",
+      {
+        left: "50%", top: "50%", transform: "translate(-50%, -50%)",
+        minWidth: "300px", minHeight: "76px", display: "none"
+      }
+    );
+    slidersButton.addEventListener("click", () => {
+      addonSlidersEnabled = !addonSlidersEnabled;
+      slidersButton.textContent = addonSlidersEnabled ? "Disable Sliders" : "Enable Sliders";
+    });
+    overlay.appendChild(slidersButton);
+
+    cheatsButton.addEventListener("click", () => {
+      cheatsButton.style.display = "none";
+      slidersButton.style.display = "";
+      backButton.style.display = "";
+    });
 
     const exitButton = makeMenuButton("✕", {
       top: "28px", right: "28px", width: "58px", height: "58px",
@@ -994,6 +1023,41 @@
         openAddonMenu();
         return;
       }
+
+      // The skill bars on the second page are ten separate level blocks.
+      // Their layout follows the profile's 55px skill-row spacing.
+      if (addonSlidersEnabled &&
+          window.InformationSheetSelection?.ID === 0 &&
+          window.InformationSheetSecondScreen === true &&
+          Array.isArray(window.Player?.Skill) &&
+          typeof window.SkillChange === "function") {
+        const x = Number(window.MouseX);
+        const y = Number(window.MouseY);
+        const barLeft = 1305;
+        const barTop = 220;
+        const barPitch = 24;
+        const barWidth = 20;
+        const barHeight = 12;
+        const rowPitch = 55;
+        const segment = Math.floor((x - barLeft) / barPitch);
+        const row = Math.floor((y - barTop) / rowPitch);
+        const withinSegment = x >= barLeft && segment >= 0 && segment < 10 &&
+          x <= barLeft + 9 * barPitch + barWidth &&
+          x >= barLeft + segment * barPitch &&
+          x <= barLeft + segment * barPitch + barWidth;
+        const withinRow = row >= 0 && row < window.Player.Skill.length &&
+          y >= barTop + row * rowPitch &&
+          y <= barTop + row * rowPitch + barHeight;
+        if (withinSegment && withinRow) {
+          const skill = window.Player.Skill[row];
+          if (skill && Array.isArray(window.SkillValidSkills) &&
+              window.SkillValidSkills.includes(skill.Type)) {
+            window.SkillChange(skill.Type, segment + 1, 0);
+            return;
+          }
+        }
+      }
+
       return originalInformationSheetClick.apply(this, args);
     };
     window.__bcShitSettingsMenuInstalled = true;
