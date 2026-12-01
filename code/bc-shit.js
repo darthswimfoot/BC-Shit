@@ -1027,6 +1027,54 @@
       addonUnrestrictOriginals = null;
     }
   };
+  const addonAddAllNonBuyableItems = () => {
+    const player = window.Player;
+    const groups = Array.isArray(window.AssetGroup) ? window.AssetGroup : [];
+    if (!player || !Array.isArray(player.Inventory) || typeof window.InventoryAdd !== "function") {
+      console.warn("[BC-Shit Cheats] Player inventory or InventoryAdd is unavailable.");
+      return;
+    }
+
+    const items = [];
+    for (const group of groups) {
+      if (!group || group.Family !== player.AssetFamily || !Array.isArray(group.Asset)) continue;
+      for (const asset of group.Asset) {
+        if (!asset || asset.Value !== 0 || typeof asset.Name !== "string" || !asset.Name) continue;
+        // Respect the game's own rule for whether an asset may appear in inventory.
+        if (typeof asset.DynamicAllowInventoryAdd === "function") {
+          try {
+            if (!asset.DynamicAllowInventoryAdd(player)) continue;
+          } catch (error) {
+            console.debug("[BC-Shit Cheats] Skipped asset whose inventory rule threw.", asset.Name, error);
+            continue;
+          }
+        }
+        items.push({ Name: asset.Name, Group: group.Name });
+      }
+    }
+
+    const before = player.Inventory.length;
+    try {
+      if (typeof window.InventoryAddMany === "function") {
+        window.InventoryAddMany(player, items, false);
+      } else {
+        for (const item of items) window.InventoryAdd(player, item.Name, item.Group, false);
+      }
+      const added = player.Inventory.length - before;
+      if (added > 0 && typeof window.ServerPlayerInventorySync === "function") {
+        window.ServerPlayerInventorySync();
+      }
+      console.info("[BC-Shit Cheats] Added non-buyable inventory items.", {
+        eligible: items.length,
+        added,
+        alreadyOwned: items.length - added
+      });
+      window.alert?.(`Added ${added} non-buyable items to your inventory (${items.length} eligible).`);
+    } catch (error) {
+      console.error("[BC-Shit Cheats] Failed to add non-buyable items.", error);
+      window.alert?.("Could not add all non-buyable items. Check the console for details.");
+    }
+  };
   const closeAddonMenu = () => {
     if (addonMenuOverlay) addonMenuOverlay.remove();
     addonMenuOverlay = null;
@@ -1086,7 +1134,7 @@
       position: "absolute", left: "50%", top: "50%",
       transform: "translate(-50%, -50%)", display: "none",
       gridTemplateColumns: "minmax(260px, 300px) minmax(260px, 300px)",
-      gridTemplateRows: "76px 76px", columnGap: "28px", rowGap: "28px",
+      gridTemplateRows: "76px 76px 76px", columnGap: "28px", rowGap: "28px",
       alignItems: "center", justifyItems: "stretch",
       width: "max-content", maxWidth: "calc(100vw - 40px)"
     });
@@ -1128,6 +1176,12 @@
       unrestrictButton.textContent = addonUnrestrictEnabled ? "Disable Unrestrict" : "Enable Unrestrict";
     });
     cheatButtons.appendChild(unrestrictButton);
+    const addItemsButton = makeMenuButton("Add All Non-Buyable Items", {
+      position: "relative", gridColumn: "1 / span 2", gridRow: "3",
+      minWidth: "300px", minHeight: "76px", padding: "14px 22px"
+    });
+    addItemsButton.addEventListener("click", addonAddAllNonBuyableItems);
+    cheatButtons.appendChild(addItemsButton);
     cheatButtons.style.display = "none";
     overlay.appendChild(cheatButtons);
 
