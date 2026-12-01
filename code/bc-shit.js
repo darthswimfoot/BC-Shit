@@ -1088,6 +1088,18 @@
       !window.__bcShitSettingsMenuInstalled) {
     const originalInformationSheetRun = window.InformationSheetRun;
     const originalInformationSheetClick = window.InformationSheetClick;
+    const originalDrawButton = typeof window.DrawButton === "function" ? window.DrawButton : null;
+    if (originalDrawButton) {
+      window.DrawButton = function (...args) {
+        // R133's "Back to character" control can be drawn with a disabled
+        // color while the player is restrained. Keep that specific control
+        // visually enabled without changing the appearance of other buttons.
+        if (String(args[7] ?? "").trim().toLowerCase() === "back to character") {
+          args[5] = "White";
+        }
+        return originalDrawButton.apply(this, args);
+      };
+    }
     const originalDialogClick = typeof window.DialogClick === "function" ? window.DialogClick : null;
     const originalManagementRun = typeof window.ManagementRun === "function" ? window.ManagementRun : null;
     const originalManagementClick = typeof window.ManagementClick === "function" ? window.ManagementClick : null;
@@ -1377,6 +1389,7 @@
       closeAddonMenu();
       window.InformationSheetRun = originalInformationSheetRun;
       window.InformationSheetClick = originalInformationSheetClick;
+      if (originalDrawButton) window.DrawButton = originalDrawButton;
       if (originalDialogClick) window.DialogClick = originalDialogClick;
       if (originalManagementRun) window.ManagementRun = originalManagementRun;
       if (originalManagementClick) window.ManagementClick = originalManagementClick;
