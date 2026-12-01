@@ -1064,8 +1064,34 @@
       const level = levelIndex + 1;
       event.preventDefault();
       event.stopImmediatePropagation();
-      window.SkillChange(window.Player, skill.Type, level, 0, true);
-      console.info("[BC-Shit Sliders] Requested skill level", { character: window.Player?.Name, skill: skill.Type, level });
+      const readSkillState = () => {
+        const skills = window.Player?.Skill;
+        if (Array.isArray(skills)) {
+          const entry = skills.find(item => item?.Type === skill.Type);
+          return entry ? { ...entry } : { skillArray: skills };
+        }
+        return skills && typeof skills === "object"
+          ? { direct: skills[skill.Type], record: skills }
+          : skills;
+      };
+      const before = readSkillState();
+      let result;
+      try {
+        result = window.SkillChange(window.Player, skill.Type, level, 0, true);
+      } catch (error) {
+        console.error("[BC-Shit Sliders] SkillChange threw an error", error);
+        return;
+      }
+      const after = readSkillState();
+      console.info("[BC-Shit Sliders] SkillChange diagnostic", {
+        character: window.Player?.Name,
+        skill: skill.Type,
+        requestedLevel: level,
+        returnValue: result,
+        before,
+        after,
+        selectionSkillAfter: skill
+      });
     };
     document.addEventListener("click", addonSkillPipClick, true);
     restores.push(() => {
