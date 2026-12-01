@@ -1296,14 +1296,7 @@
           addonMenuButton.width, addonMenuButton.height,
           "Addon Settings", "White"
         );
-        if (addonSlidersEnabled && typeof window.DrawButton === "function") {
-          const moneyButton = addonMoneyButtonRect();
-          window.DrawButton(
-            moneyButton.x, moneyButton.y,
-            moneyButton.width, moneyButton.height,
-            "Edit Money", "White"
-          );
-        }
+        addonUpdateMoneyEditorPosition();
       }
       return result;
     };
@@ -1411,66 +1404,136 @@
       ["larp battles", "LARP"],
       ["maid sorority", "Maid"]
     ]);
-    // The money counter sits in the upper-left profile area. Position the
-    // edit button relative to the game's logical canvas, not guessed profile rows.
-    const addonMoneyButtonRect = () => {
-      const canvas = window.MainCanvas || document.querySelector("canvas");
-      const canvasWidth = Number(canvas?.width) || 2000;
-      const canvasHeight = Number(canvas?.height) || 1000;
-      return {
-        x: Math.round(canvasWidth * 0.46),
-        y: Math.round(canvasHeight * 0.18),
-        width: 170,
-        height: 44
+    // Money is painted onto MainCanvas by DrawTextFit, unlike reputation,
+    // which is real DOM. Capture the actual Money draw call and position a DOM
+    // edit target over that exact line.
+    let addonMoneyTextRect = null;
+    let addonMoneyEditButton = null;
+    let addonMoneyEditInput = null;
+    const addonGetMainCanvas = () => window.MainCanvas?.canvas || document.getElementById("MainCanvas");
+    const addonUpdateMoneyEditorPosition = () => {
+      const canvas = addonGetMainCanvas();
+      const rect = canvas?.getBoundingClientRect();
+      if (!addonMoneyEditButton || !addonMoneyTextRect || !canvas || !rect?.width || !rect?.height) {
+        if (addonMoneyEditButton) addonMoneyEditButton.style.display = "none";
+        return;
+      }
+      if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) {
+        addonMoneyEditButton.style.display = "none";
+        if (addonMoneyEditInput) addonMoneyEditInput.remove();
+        addonMoneyEditInput = null;
+        return;
+      }
+      const scaleX = rect.width / canvas.width;
+      const scaleY = rect.height / canvas.height;
+      const r = addonMoneyTextRect;
+      Object.assign(addonMoneyEditButton.style, {
+        display: "block",
+        left: (rect.left + r.x * scaleX) + "px",
+        top: (rect.top + (r.y - 39) * scaleY) + "px",
+        width: (r.width * scaleX) + "px",
+        height: (46 * scaleY) + "px"
+      });
+      if (addonMoneyEditInput) {
+        Object.assign(addonMoneyEditInput.style, {
+          left: (rect.left + r.x * scaleX) + "px",
+          top: (rect.top + (r.y - 39) * scaleY) + "px",
+          width: (Math.min(r.width, 300) * scaleX) + "px",
+          height: (46 * scaleY) + "px"
+        });
+      }
+    };
+    const addonEnsureMoneyEditButton = () => {
+      if (addonMoneyEditButton) return;
+      addonMoneyEditButton = document.createElement("button");
+      addonMoneyEditButton.type = "button";
+      addonMoneyEditButton.setAttribute("aria-label", "Edit player money");
+      addonMoneyEditButton.title = "Edit player money";
+      Object.assign(addonMoneyEditButton.style, {
+        position: "fixed", zIndex: "100000", display: "none",
+        padding: "0", margin: "0", border: "0",
+        background: "transparent", color: "transparent",
+        cursor: "text", pointerEvents: "auto"
+      });
+      addonMoneyEditButton.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) return;
+        const player = window.Player;
+        const current = Number(player?.Money);
+        if (!Number.isSafeInteger(current) || current < 0) return;
+        if (addonMoneyEditInput) addonMoneyEditInput.remove();
+        const input = document.createElement("input");
+        input.type = "number";
+        input.min = "0";
+        input.step = "1";
+        input.value = String(current);
+        input.setAttribute("aria-label", "Player money");
+        Object.assign(input.style, {
+          position: "fixed", zIndex: "100001", boxSizing: "border-box",
+          padding: "2px 8px", border: "2px solid #555",
+          borderRadius: "4px", background: "#fff", color: "#111",
+          font: "24px Arial, sans-serif", textAlign: "left"
+        });
+        const cancel = () => {
+          if (addonMoneyEditInput === input) addonMoneyEditInput = null;
+          input.remove();
+        };
+        const apply = () => {
+          const target = Number(input.value);
+          if (!Number.isSafeInteger(target) || target < 0) {
+            input.setCustomValidity("Enter a non-negative whole number.");
+            input.reportValidity();
+            return;
+          }
+          try {
+            player.Money = target;
+            if (typeof window.ServerPlayerSync === "function") window.ServerPlayerSync();
+            console.info("[BC-Shit Sliders] Money updated", { previous: current, target });
+            cancel();
+            if (typeof window.InformationSheetLoadCharacter === "function") {
+              window.InformationSheetLoadCharacter(window.Player);
+            }
+          } catch (error) {
+            player.Money = current;
+            console.error("[BC-Shit Sliders] Failed to update money.", error);
+            cancel();
+          }
+        };
+        input.addEventListener("keydown", event => {
+          if (event.key === "Enter") { event.preventDefault(); apply(); }
+          else if (event.key === "Escape") { event.preventDefault(); cancel(); }
+        });
+        input.addEventListener("blur", cancel, { once: true });
+        document.body.appendChild(input);
+        addonMoneyEditInput = input;
+        addonUpdateMoneyEditorPosition();
+        input.focus();
+        input.select();
+      });
+      document.body.appendChild(addonMoneyEditButton);
+    };
+    addonEnsureMoneyEditButton();
+    if (typeof window.DrawTextFit === "function" && !window.__bcShitMoneyDrawWrapped) {
+      const originalDrawTextFit = window.DrawTextFit;
+      window.DrawTextFit = function (Text, X, Y, Width, Color, BackColor, ...args) {
+        const result = originalDrawTextFit.apply(this, [Text, X, Y, Width, Color, BackColor, ...args]);
+        const selection = window.InformationSheetSelection;
+        const moneyLabel = typeof window.TextGet === "function" ? window.TextGet("Money") : "Money";
+        const rendered = String(Text ?? "");
+        if (selection?.ID === 0 && rendered.startsWith(moneyLabel + " ") && rendered.endsWith(" $")) {
+          addonMoneyTextRect = { x: Number(X), y: Number(Y), width: Number(Width) };
+        }
+        return result;
       };
-    };
-    const addonMoneyProfileClick = (canvasX, canvasY) => {
-      const player = window.Player;
-      const selection = window.InformationSheetSelection;
-      if (!player || selection?.ID !== 0) return false;
-      const moneyButton = addonMoneyButtonRect();
-      if (canvasX < moneyButton.x || canvasX > moneyButton.x + moneyButton.width ||
-          canvasY < moneyButton.y || canvasY > moneyButton.y + moneyButton.height) return false;
-
-      const current = Number(player.Money);
-      if (!Number.isSafeInteger(current) || current < 0) {
-        console.warn("[BC-Shit Sliders] Could not read the player's money.", { money: player.Money });
-        return true;
-      }
-      const entered = window.prompt("Set player money:", String(current));
-      if (entered === null) return true;
-      const target = Number(String(entered).trim());
-      if (!Number.isSafeInteger(target) || target < 0) {
-        window.alert("Enter a whole number greater than or equal to 0.");
-        return true;
-      }
-      try {
-        player.Money = target;
-        if (typeof window.ServerPlayerSync === "function") window.ServerPlayerSync();
-        console.info("[BC-Shit Sliders] Money updated", { previous: current, target, button: moneyButton });
-      } catch (error) {
-        player.Money = current;
-        console.error("[BC-Shit Sliders] Failed to update money.", error);
-      }
-      return true;
-    };
-    // Handle the money button from the actual canvas click coordinates.
-    // MainCanvas is a 2D context in BC, so use MainCanvas.canvas for its DOM bounds.
-    const addonMoneyCanvasClick = event => {
-      if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) return;
-      const canvas = window.MainCanvas?.canvas || document.getElementById("MainCanvas");
-      if (!canvas || (event.target !== canvas && !canvas.contains(event.target))) return;
-      const rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const canvasX = (event.clientX - rect.left) * (canvas.width / rect.width);
-      const canvasY = (event.clientY - rect.top) * (canvas.height / rect.height);
-      if (!addonMoneyProfileClick(canvasX, canvasY)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-    };
-    document.addEventListener("click", addonMoneyCanvasClick, true);
-    restores.push(() => document.removeEventListener("click", addonMoneyCanvasClick, true));
+      window.__bcShitMoneyDrawWrapped = true;
+      restores.push(() => {
+        window.DrawTextFit = originalDrawTextFit;
+        delete window.__bcShitMoneyDrawWrapped;
+        addonMoneyEditButton?.remove();
+        addonMoneyEditInput?.remove();
+      });
+    }
 
     const addonReputationValueClick = event => {
       if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) return;
