@@ -1308,44 +1308,6 @@
         return;
       }
 
-      // The player's money is drawn on the first Information Sheet page as
-      // canvas text rather than a DOM value. Make that number editable while
-      // Sliders is enabled, matching the reputation click-to-set workflow.
-      if (addonSlidersEnabled && selection?.ID === 0 &&
-          !window.InformationSheetSecondScreen &&
-          window.MouseIn(550, (() => {
-            const title = window.TitleGet(selection);
-            const extraRows = (selection.Name !== window.CharacterNickname(selection) ? 1 : 0) +
-              (title !== "None" ? 1 : 0) + (selection.MemberNumber != null ? 1 : 0);
-            return 310 + 55 * extraRows;
-          })() - 27, 450, 55)) {
-        const current = Number(selection.Money);
-        if (Number.isFinite(current) && typeof window.prompt === "function") {
-          const entered = window.prompt("Set your money amount:", String(current));
-          if (entered !== null) {
-            const target = Number(entered.trim());
-            if (Number.isSafeInteger(target) && target >= 0) {
-              try {
-                // Set the exact requested balance; CharacterChangeMoney applies
-                // the DoubleMoney cheat multiplier to positive changes.
-                selection.Money = target;
-                if (typeof window.ServerPlayerSync === "function") window.ServerPlayerSync();
-                if (typeof window.InformationSheetLoadCharacter === "function") {
-                  window.InformationSheetLoadCharacter(window.Player);
-                }
-                console.info("[BC-Shit Sliders] Money updated", { previous: current, target });
-              } catch (error) {
-                selection.Money = current;
-                console.error("[BC-Shit Sliders] Failed to update money.", error);
-              }
-            } else {
-              window.alert("Enter a whole number greater than or equal to 0.");
-            }
-          }
-        }
-        return;
-      }
-
       return originalInformationSheetClick.apply(this, args);
     };
     // R133 renders the Information Sheet skill bars as real DOM pips.
@@ -1442,6 +1404,89 @@
       ["larp battles", "LARP"],
       ["maid sorority", "Maid"]
     ]);
+    // Money is a DOM stat on the current Information Sheet. Use the same
+    // click-to-edit interaction as reputation rather than a guessed canvas hitbox.
+    const addonMoneyValueClick = event => {
+      if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) return;
+      const screen = document.querySelector("#information-sheet-screen");
+      if (!screen || !screen.contains(event.target)) return;
+
+      const row = event.target?.closest?.(".information-sheet-stat");
+      if (!row || !screen.contains(row)) return;
+      const labelElement = row.querySelector(".information-sheet-stat-label");
+      const valueElement = row.querySelector(".information-sheet-stat-value");
+      const label = (labelElement?.textContent || "").trim().toLowerCase();
+      if (!valueElement || !/^(money|cash|credits?)\b/.test(label) ||
+          valueElement.querySelector("input")) return;
+
+      const player = window.Player;
+      const current = Number(player?.Money);
+      if (!Number.isSafeInteger(current) || current < 0) {
+        console.warn("[BC-Shit Sliders] Could not read the player's money.", { label, money: player?.Money });
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      const originalText = valueElement.textContent;
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.step = "1";
+      input.value = String(current);
+      input.setAttribute("aria-label", "Set money amount");
+      Object.assign(input.style, {
+        boxSizing: "border-box", width: "8em", maxWidth: "100%",
+        padding: "1px 3px", margin: "0", border: "1px solid currentColor",
+        borderRadius: "3px", background: "var(--information-sheet-background, #fff)",
+        color: "inherit", font: "inherit", textAlign: "inherit"
+      });
+      valueElement.textContent = "";
+      valueElement.appendChild(input);
+      let finished = false;
+      const cancel = () => {
+        if (finished) return;
+        finished = true;
+        if (valueElement.contains(input)) valueElement.textContent = originalText;
+      };
+      input.addEventListener("keydown", keyEvent => {
+        if (keyEvent.key === "Escape") {
+          keyEvent.preventDefault();
+          keyEvent.stopPropagation();
+          cancel();
+          return;
+        }
+        if (keyEvent.key !== "Enter") return;
+        keyEvent.preventDefault();
+        keyEvent.stopPropagation();
+        const target = Number(input.value);
+        if (!Number.isSafeInteger(target) || target < 0) {
+          input.setCustomValidity("Enter a whole number greater than or equal to 0.");
+          input.reportValidity();
+          input.addEventListener("input", () => input.setCustomValidity(""), { once: true });
+          return;
+        }
+        try {
+          const previous = Number(player.Money);
+          player.Money = target;
+          if (typeof window.ServerPlayerSync === "function") window.ServerPlayerSync();
+          finished = true;
+          if (typeof window.InformationSheetLoadCharacter === "function") {
+            window.InformationSheetLoadCharacter(player);
+          } else {
+            valueElement.textContent = String(target);
+          }
+          console.info("[BC-Shit Sliders] Money updated", { previous, target });
+        } catch (error) {
+          player.Money = current;
+          console.error("[BC-Shit Sliders] Failed to update money.", error);
+          cancel();
+        }
+      });
+      input.addEventListener("blur", cancel, { once: true });
+      input.focus();
+      input.select();
+    };
     const addonReputationValueClick = event => {
       if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) return;
       const screen = document.querySelector("#information-sheet-screen");
@@ -1538,11 +1583,13 @@
       input.focus();
       input.select();
     };
+    document.addEventListener("click", addonMoneyValueClick, true);
     document.addEventListener("click", addonReputationValueClick, true);
     document.addEventListener("click", addonSkillPipClick, true);
     restores.push(() => {
       document.removeEventListener("click", addonSkillPipClick, true);
       document.removeEventListener("click", addonReputationValueClick, true);
+      document.removeEventListener("click", addonMoneyValueClick, true);
       delete window.__bcShitSkillPipDiagnosticShown;
     });
     window.__bcShitSettingsMenuInstalled = true;
