@@ -1088,16 +1088,21 @@
       !window.__bcShitSettingsMenuInstalled) {
     const originalInformationSheetRun = window.InformationSheetRun;
     const originalInformationSheetClick = window.InformationSheetClick;
-    const originalDrawButton = typeof window.DrawButton === "function" ? window.DrawButton : null;
-    if (originalDrawButton) {
-      window.DrawButton = function (...args) {
-        // R133's "Back to character" control can be drawn with a disabled
-        // color while the player is restrained. Keep that specific control
-        // visually enabled without changing the appearance of other buttons.
-        if (String(args[7] ?? "").trim().toLowerCase() === "back to character") {
-          args[5] = "White";
+    const originalDialogMenuButtonBuild = typeof window.DialogMenuButtonBuild === "function"
+      ? window.DialogMenuButtonBuild : null;
+    if (originalDialogMenuButtonBuild) {
+      window.DialogMenuButtonBuild = function (...args) {
+        const result = originalDialogMenuButtonBuild.apply(this, args);
+        // R133 can mark the character-menu Exit control as ExitDisabled.
+        // That disables both its appearance and its native click action.
+        // Normalize only that navigation control; leave all item-action
+        // restrictions and other disabled buttons untouched.
+        if (Array.isArray(window.DialogMenuButton)) {
+          window.DialogMenuButton = window.DialogMenuButton.map(button =>
+            /^ExitDisabled(?:For\w+)?$/u.test(String(button)) ? "Exit" : button
+          );
         }
-        return originalDrawButton.apply(this, args);
+        return result;
       };
     }
     const originalDialogClick = typeof window.DialogClick === "function" ? window.DialogClick : null;
@@ -1389,7 +1394,7 @@
       closeAddonMenu();
       window.InformationSheetRun = originalInformationSheetRun;
       window.InformationSheetClick = originalInformationSheetClick;
-      if (originalDrawButton) window.DrawButton = originalDrawButton;
+      if (originalDialogMenuButtonBuild) window.DialogMenuButtonBuild = originalDialogMenuButtonBuild;
       if (originalDialogClick) window.DialogClick = originalDialogClick;
       if (originalManagementRun) window.ManagementRun = originalManagementRun;
       if (originalManagementClick) window.ManagementClick = originalManagementClick;
