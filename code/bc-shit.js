@@ -1089,13 +1089,14 @@
     const originalInformationSheetRun = window.InformationSheetRun;
     const originalInformationSheetClick = window.InformationSheetClick;
     const originalDialogClick = typeof window.DialogClick === "function" ? window.DialogClick : null;
-    const originalDialogDraw = typeof window.DialogDraw === "function" ? window.DialogDraw : null;
+    const originalDrawProcess = typeof window.DrawProcess === "function" ? window.DrawProcess : null;
     const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
-    if (originalDialogDraw) {
-      window.DialogDraw = function (...args) {
-        const result = originalDialogDraw.apply(this, args);
-        // The base game hides its Exit button during item menus and certain
-        // dialogue states. Draw it last so every NPC conversation has one.
+    if (originalDrawProcess) {
+      window.DrawProcess = function (...args) {
+        const result = originalDrawProcess.apply(this, args);
+        // Draw after the complete game frame, not just after DialogDraw.
+        // Club-management and other screen layers can otherwise paint over
+        // the replacement Exit button later in the same frame.
         if (window.CurrentCharacter && window.CurrentCharacter.ID !== 0 &&
             typeof window.DrawButton === "function") {
           window.DrawButton(1885, 25, 90, 90, "", "White", "Icons/Exit.png", "Exit");
@@ -1351,7 +1352,7 @@
       window.InformationSheetRun = originalInformationSheetRun;
       window.InformationSheetClick = originalInformationSheetClick;
       if (originalDialogClick) window.DialogClick = originalDialogClick;
-      if (originalDialogDraw) window.DialogDraw = originalDialogDraw;
+      if (originalDrawProcess) window.DrawProcess = originalDrawProcess;
       if (originalPrivateLoadCharacter) window.PrivateLoadCharacter = originalPrivateLoadCharacter;
       addonSetTieAnyNpc(false);
       delete window.__bcShitSettingsMenuInstalled;
