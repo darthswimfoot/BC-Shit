@@ -1089,10 +1089,32 @@
     const originalInformationSheetRun = window.InformationSheetRun;
     const originalInformationSheetClick = window.InformationSheetClick;
     const originalDialogClick = typeof window.DialogClick === "function" ? window.DialogClick : null;
+    const originalDialogDraw = typeof window.DialogDraw === "function" ? window.DialogDraw : null;
     const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
+    if (originalDialogDraw) {
+      window.DialogDraw = function (...args) {
+        const result = originalDialogDraw.apply(this, args);
+        // The base game hides its Exit button during item menus and certain
+        // dialogue states. Draw it last so every NPC conversation has one.
+        if (window.CurrentCharacter && window.CurrentCharacter.ID !== 0 &&
+            typeof window.DrawButton === "function") {
+          window.DrawButton(1885, 25, 90, 90, "", "White", "Icons/Exit.png", "Exit");
+        }
+        return result;
+      };
+    }
     if (originalDialogClick) {
       window.DialogClick = function (...args) {
-        addonEnableNpcItemAccess(window.CurrentCharacter);
+        const character = window.CurrentCharacter;
+        addonEnableNpcItemAccess(character);
+        // Give the always-visible NPC Exit button priority over the game's
+        // dialogue and inventory click handlers.
+        if (character && character.ID !== 0 &&
+            window.MouseX >= 1885 && window.MouseX <= 1975 &&
+            window.MouseY >= 25 && window.MouseY <= 115) {
+          if (typeof window.DialogLeave === "function") window.DialogLeave();
+          return;
+        }
         return originalDialogClick.apply(this, args);
       };
     }
@@ -1329,6 +1351,7 @@
       window.InformationSheetRun = originalInformationSheetRun;
       window.InformationSheetClick = originalInformationSheetClick;
       if (originalDialogClick) window.DialogClick = originalDialogClick;
+      if (originalDialogDraw) window.DialogDraw = originalDialogDraw;
       if (originalPrivateLoadCharacter) window.PrivateLoadCharacter = originalPrivateLoadCharacter;
       addonSetTieAnyNpc(false);
       delete window.__bcShitSettingsMenuInstalled;
