@@ -1024,42 +1024,54 @@
         return;
       }
 
-      // Invisible hitboxes over the ten yellow skill blocks on the profile's
-      // second page. The game stores InformationSheetSecondScreen as a
-      // top-level lexical binding, not window.InformationSheetSecondScreen,
-      // so do not gate on a window property that does not exist.
-      if (addonSlidersEnabled &&
-          window.InformationSheetSelection?.ID === 0 &&
-          Array.isArray(window.InformationSheetSelection?.Skill) &&
-          typeof window.SkillChange === "function" &&
-          typeof window.MouseIn === "function") {
-        const barLeft = 1305;
-        const barTop = 220;
-        const blockPitch = 24;
-        const blockWidth = 20;
-        const blockHeight = 12;
-        const rowPitch = 55;
-        const skills = window.InformationSheetSelection.Skill;
-
-        for (let row = 0; row < skills.length; row++) {
-          const skill = skills[row];
-          if (!skill || !Array.isArray(window.SkillValidSkills) ||
-              !window.SkillValidSkills.includes(skill.Type)) continue;
-
-          for (let level = 1; level <= 10; level++) {
-            const blockLeft = barLeft + (level - 1) * blockPitch;
-            const blockTop = barTop + row * rowPitch;
-            if (window.MouseIn(blockLeft, blockTop, blockWidth, blockHeight)) {
-              window.SkillChange(skill.Type, level, 0);
-              console.info("[BC-Shit] Set skill", skill.Type, "to", level);
-              return;
-            }
-          }
-        }
-      }
-
       return originalInformationSheetClick.apply(this, args);
     };
+    // R133 renders the Information Sheet skill bars as real DOM pips.
+    // Delegate clicks to those elements instead of guessing canvas coordinates.
+    const addonSkillPipClick = event => {
+      if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) return;
+      const screen = document.querySelector("#information-sheet-screen");
+      if (!screen || !screen.contains(event.target)) return;
+      const pip = event.target?.closest?.(".information-sheet-pip");
+      if (!pip || !screen.contains(pip)) return;
+      const pips = pip.closest(".information-sheet-pips");
+      const row = pip.closest(".information-sheet-skill");
+      if (!pips || !row) return;
+
+      const rows = Array.from(screen.querySelectorAll(".information-sheet-skill"));
+      const rowIndex = rows.indexOf(row);
+      const pipElements = Array.from(pips.querySelectorAll(":scope > .information-sheet-pip"));
+      const levelIndex = pipElements.indexOf(pip);
+      const selection = window.InformationSheetSelection;
+      const validTypes = Array.isArray(window.SkillValidSkills) ? window.SkillValidSkills : [];
+      const skills = Array.isArray(selection?.Skill)
+        ? selection.Skill.filter(skill => skill && validTypes.includes(skill.Type))
+        : [];
+      const skill = skills[rowIndex];
+
+      if (rowIndex < 0 || levelIndex < 0 || !skill ||
+          typeof window.SkillChange !== "function") {
+        if (!window.__bcShitSkillPipDiagnosticShown) {
+          window.__bcShitSkillPipDiagnosticShown = true;
+          console.warn("[BC-Shit Sliders] Could not map clicked DOM pip to a skill.", {
+            rowIndex, levelIndex, domRows: rows.length, validSkills: skills.map(s => s.Type),
+            selectionSkills: selection?.Skill, skillChange: typeof window.SkillChange
+          });
+        }
+        return;
+      }
+
+      const level = levelIndex + 1;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      window.SkillChange(skill.Type, level, 0);
+      console.info("[BC-Shit Sliders] Set skill", skill.Type, "to", level);
+    };
+    document.addEventListener("click", addonSkillPipClick, true);
+    restores.push(() => {
+      document.removeEventListener("click", addonSkillPipClick, true);
+      delete window.__bcShitSkillPipDiagnosticShown;
+    });
     window.__bcShitSettingsMenuInstalled = true;
     restores.push(() => {
       closeAddonMenu();
