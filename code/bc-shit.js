@@ -1475,9 +1475,16 @@
           borderRadius: "4px", background: "#fff", color: "#111",
           font: "18px Arial, sans-serif", textAlign: "left"
         });
+        let inputFinished = false;
+        const onBlur = () => cancel();
         const cancel = () => {
+          if (inputFinished) return;
+          inputFinished = true;
+          input.removeEventListener("blur", onBlur);
           if (addonMoneyEditInput === input) addonMoneyEditInput = null;
-          input.remove();
+          // Removing a focused input can synchronously fire blur. Make cleanup
+          // idempotent and only detach it if it is still attached.
+          if (input.parentNode) input.parentNode.removeChild(input);
         };
         const apply = () => {
           const target = Number(input.value);
@@ -1504,7 +1511,7 @@
           if (event.key === "Enter") { event.preventDefault(); apply(); }
           else if (event.key === "Escape") { event.preventDefault(); cancel(); }
         });
-        input.addEventListener("blur", cancel, { once: true });
+        input.addEventListener("blur", onBlur);
         document.body.appendChild(input);
         addonMoneyEditInput = input;
         addonUpdateMoneyEditorPosition();
