@@ -1091,6 +1091,34 @@
     const originalManagementRun = typeof window.ManagementRun === "function" ? window.ManagementRun : null;
     const originalManagementClick = typeof window.ManagementClick === "function" ? window.ManagementClick : null;
     const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
+
+    // Counter-trigger for the game's DOM-based dialogue Exit button.
+    // When an NPC dialogue is active, the top-right "Back to character"
+    // control must remain usable even if a dialogue handoff leaves it disabled.
+    const restoreNpcDialogExit = () => {
+      const character = window.CurrentCharacter;
+      if (!character || character.ID === 0) return;
+      const buttons = document.querySelectorAll("button.dialog-menubar-button[name='Exit']");
+      for (const button of buttons) {
+        if (button.disabled || button.hasAttribute("disabled") ||
+            button.getAttribute("aria-disabled") === "true") {
+          button.disabled = false;
+          button.removeAttribute("disabled");
+          button.setAttribute("aria-disabled", "false");
+          console.info("[BC-Shit] Re-enabled the NPC dialogue Back to character button.");
+        }
+      }
+    };
+    // The game can disable the control asynchronously after the character
+    // handoff. Observe the actual DOM state and immediately counter that change.
+    const npcDialogExitObserver = new MutationObserver(restoreNpcDialogExit);
+    npcDialogExitObserver.observe(document.documentElement, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["disabled", "aria-disabled"]
+    });
+    restoreNpcDialogExit();
     const addonRunWithWalkAccess = (callback, thisArg, args) => {
       const player = window.Player;
       if (!player || typeof player.CanWalk !== "function") {
@@ -1364,6 +1392,7 @@
       if (originalManagementRun) window.ManagementRun = originalManagementRun;
       if (originalManagementClick) window.ManagementClick = originalManagementClick;
       if (originalPrivateLoadCharacter) window.PrivateLoadCharacter = originalPrivateLoadCharacter;
+      npcDialogExitObserver.disconnect();
       addonSetTieAnyNpc(false);
       delete window.__bcShitSettingsMenuInstalled;
     });
