@@ -1307,6 +1307,7 @@
         openAddonMenu();
         return;
       }
+      if (addonSlidersEnabled && selection?.ID === 0 && addonMoneyProfileClick()) return;
 
       return originalInformationSheetClick.apply(this, args);
     };
@@ -1404,88 +1405,48 @@
       ["larp battles", "LARP"],
       ["maid sorority", "Maid"]
     ]);
-    // Money is a DOM stat on the current Information Sheet. Use the same
-    // click-to-edit interaction as reputation rather than a guessed canvas hitbox.
-    const addonMoneyValueClick = event => {
-      if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) return;
-      const screen = document.querySelector("#information-sheet-screen");
-      if (!screen || !screen.contains(event.target)) return;
-
-      const row = event.target?.closest?.(".information-sheet-stat");
-      if (!row || !screen.contains(row)) return;
-      const labelElement = row.querySelector(".information-sheet-stat-label");
-      const valueElement = row.querySelector(".information-sheet-stat-value");
-      const label = (labelElement?.textContent || "").trim().toLowerCase();
-      if (!valueElement || !/^(money|cash|credits?)\b/.test(label) ||
-          valueElement.querySelector("input")) return;
-
+    // The player's money is drawn on the first Information Sheet profile page,
+    // directly below "Member for" (not inside the DOM stat/reputation sections).
+    // Recreate the game's vertical layout so the hitbox follows optional profile lines.
+    const addonMoneyProfileClick = () => {
       const player = window.Player;
-      const current = Number(player?.Money);
+      const selection = window.InformationSheetSelection;
+      if (!player || selection !== player || typeof window.MouseIn !== "function") return false;
+
+      let moneyY = 125 + 55; // Name line, then advance to the next line.
+      if (typeof window.CharacterNickname === "function" &&
+          selection.Name !== window.CharacterNickname(selection)) moneyY += 55;
+      const currentTitle = typeof window.TitleGet === "function" ? window.TitleGet(selection) : "None";
+      if (currentTitle !== "None") moneyY += 55;
+      if (selection.MemberNumber != null) moneyY += 55;
+      moneyY += 75; // Pronouns line and the larger gap after it.
+      moneyY += 55; // "Member for" line; money is drawn on the following line.
+
+      if (!window.MouseIn(325, moneyY - 24, 450, 48)) return false;
+
+      const current = Number(player.Money);
       if (!Number.isSafeInteger(current) || current < 0) {
-        console.warn("[BC-Shit Sliders] Could not read the player's money.", { label, money: player?.Money });
-        return;
+        console.warn("[BC-Shit Sliders] Could not read the player's money.", { money: player.Money });
+        return true;
       }
 
-      event.preventDefault();
-      event.stopPropagation();
-      const originalText = valueElement.textContent;
-      const input = document.createElement("input");
-      input.type = "number";
-      input.min = "0";
-      input.step = "1";
-      input.value = String(current);
-      input.setAttribute("aria-label", "Set money amount");
-      Object.assign(input.style, {
-        boxSizing: "border-box", width: "8em", maxWidth: "100%",
-        padding: "1px 3px", margin: "0", border: "1px solid currentColor",
-        borderRadius: "3px", background: "var(--information-sheet-background, #fff)",
-        color: "inherit", font: "inherit", textAlign: "inherit"
-      });
-      valueElement.textContent = "";
-      valueElement.appendChild(input);
-      let finished = false;
-      const cancel = () => {
-        if (finished) return;
-        finished = true;
-        if (valueElement.contains(input)) valueElement.textContent = originalText;
-      };
-      input.addEventListener("keydown", keyEvent => {
-        if (keyEvent.key === "Escape") {
-          keyEvent.preventDefault();
-          keyEvent.stopPropagation();
-          cancel();
-          return;
-        }
-        if (keyEvent.key !== "Enter") return;
-        keyEvent.preventDefault();
-        keyEvent.stopPropagation();
-        const target = Number(input.value);
-        if (!Number.isSafeInteger(target) || target < 0) {
-          input.setCustomValidity("Enter a whole number greater than or equal to 0.");
-          input.reportValidity();
-          input.addEventListener("input", () => input.setCustomValidity(""), { once: true });
-          return;
-        }
-        try {
-          const previous = Number(player.Money);
-          player.Money = target;
-          if (typeof window.ServerPlayerSync === "function") window.ServerPlayerSync();
-          finished = true;
-          if (typeof window.InformationSheetLoadCharacter === "function") {
-            window.InformationSheetLoadCharacter(player);
-          } else {
-            valueElement.textContent = String(target);
-          }
-          console.info("[BC-Shit Sliders] Money updated", { previous, target });
-        } catch (error) {
-          player.Money = current;
-          console.error("[BC-Shit Sliders] Failed to update money.", error);
-          cancel();
-        }
-      });
-      input.addEventListener("blur", cancel, { once: true });
-      input.focus();
-      input.select();
+      const entered = window.prompt("Set player money:", String(current));
+      if (entered === null) return true;
+      const target = Number(String(entered).trim());
+      if (!Number.isSafeInteger(target) || target < 0) {
+        window.alert("Enter a whole number greater than or equal to 0.");
+        return true;
+      }
+
+      try {
+        player.Money = target;
+        if (typeof window.ServerPlayerSync === "function") window.ServerPlayerSync();
+        console.info("[BC-Shit Sliders] Money updated", { previous: current, target, profileY: moneyY });
+      } catch (error) {
+        player.Money = current;
+        console.error("[BC-Shit Sliders] Failed to update money.", error);
+      }
+      return true;
     };
     const addonReputationValueClick = event => {
       if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) return;
