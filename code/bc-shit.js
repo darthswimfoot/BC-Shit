@@ -953,6 +953,8 @@
   let addonSlidersEnabled = false;
   let addonTieAnyNpcEnabled = false;
   let addonInstaBindEnabled = false;
+  let addonUnrestrictEnabled = false;
+  let addonUnrestrictOriginals = null;
   let addonMenuOverlay = null;
   const addonNpcAllowItemOriginals = new WeakMap();
   const addonNpcAllowItemTouched = new Set();
@@ -982,6 +984,47 @@
       if (Array.isArray(window.PrivateCharacter)) {
         for (const character of window.PrivateCharacter) addonEnableNpcItemAccess(character);
       }
+    }
+  };
+  const addonSetUnrestrict = enabled => {
+    addonUnrestrictEnabled = !!enabled;
+    if (addonUnrestrictEnabled) {
+      const player = window.Player;
+      if (!player || addonUnrestrictOriginals) return;
+      const methodNames = ["CanTalk", "CanWalk", "CanInteract", "IsBlind", "GetBlindLevel", "IsMouthBlocked", "IsGagged"];
+      const methods = {};
+      for (const name of methodNames) {
+        if (typeof player[name] === "function") methods[name] = player[name];
+      }
+      const originalSpeechGag = typeof window.SpeechGetTotalGagLevel === "function" ? window.SpeechGetTotalGagLevel : null;
+      const originalActivityPrerequisite = typeof window.ActivityCheckPrerequisite === "function" ? window.ActivityCheckPrerequisite : null;
+      addonUnrestrictOriginals = { player, methods, originalSpeechGag, originalActivityPrerequisite };
+      player.CanTalk = () => true;
+      player.CanWalk = () => true;
+      player.CanInteract = () => true;
+      player.IsBlind = () => false;
+      player.GetBlindLevel = () => 0;
+      player.IsMouthBlocked = () => false;
+      player.IsGagged = () => false;
+      if (originalSpeechGag) {
+        window.SpeechGetTotalGagLevel = function (character, ...args) {
+          if (character === window.Player) return 0;
+          return originalSpeechGag.call(this, character, ...args);
+        };
+      }
+      if (originalActivityPrerequisite) {
+        window.ActivityCheckPrerequisite = function (prerequisite, acting, acted, group, ...args) {
+          if (acting === window.Player &&
+              ["UseHands", "UseArms", "UseFeet", "UseMouth", "UseTongue"].includes(prerequisite)) return true;
+          return originalActivityPrerequisite.call(this, prerequisite, acting, acted, group, ...args);
+        };
+      }
+    } else if (addonUnrestrictOriginals) {
+      const { player, methods, originalSpeechGag, originalActivityPrerequisite } = addonUnrestrictOriginals;
+      for (const [name, method] of Object.entries(methods)) player[name] = method;
+      if (originalSpeechGag) window.SpeechGetTotalGagLevel = originalSpeechGag;
+      if (originalActivityPrerequisite) window.ActivityCheckPrerequisite = originalActivityPrerequisite;
+      addonUnrestrictOriginals = null;
     }
   };
   const closeAddonMenu = () => {
@@ -1043,13 +1086,13 @@
       position: "absolute", left: "50%", top: "50%",
       transform: "translate(-50%, -50%)", display: "none",
       gridTemplateColumns: "minmax(260px, 300px) minmax(260px, 300px)",
-      gridTemplateRows: "76px 76px", columnGap: "36px", rowGap: "28px",
+      gridTemplateRows: "76px 76px", columnGap: "28px", rowGap: "28px",
       alignItems: "center", justifyItems: "stretch",
       width: "max-content", maxWidth: "calc(100vw - 40px)"
     });
     const slidersButton = makeMenuButton(
       addonSlidersEnabled ? "Disable Sliders" : "Enable Sliders",
-      { position: "relative", gridColumn: "1 / span 2", justifySelf: "center", minWidth: "300px", minHeight: "76px", padding: "14px 22px" }
+      { position: "relative", gridColumn: "1", gridRow: "1", minWidth: "300px", minHeight: "76px", padding: "14px 22px" }
     );
     slidersButton.addEventListener("click", () => {
       addonSlidersEnabled = !addonSlidersEnabled;
@@ -1063,11 +1106,11 @@
       addonSetTieAnyNpc(!addonTieAnyNpcEnabled);
       tieAnyNpcButton.textContent = addonTieAnyNpcEnabled ? "Stop Tying Any NPC" : "Tie Any NPC";
     });
-    tieAnyNpcButton.style.gridColumn = "1";
-    tieAnyNpcButton.style.gridRow = "2";
+    tieAnyNpcButton.style.gridColumn = "2";
+    tieAnyNpcButton.style.gridRow = "1";
     const instaBindButton = makeMenuButton(
       addonInstaBindEnabled ? "Turn Insta-Bind Off" : "Turn Insta-Bind On",
-      { position: "relative", gridColumn: "2", gridRow: "2", minWidth: "300px", minHeight: "76px", padding: "14px 22px" }
+      { position: "relative", gridColumn: "1", gridRow: "2", minWidth: "300px", minHeight: "76px", padding: "14px 22px" }
     );
     instaBindButton.addEventListener("click", () => {
       addonInstaBindEnabled = !addonInstaBindEnabled;
@@ -1076,6 +1119,15 @@
     cheatButtons.appendChild(slidersButton);
     cheatButtons.appendChild(tieAnyNpcButton);
     cheatButtons.appendChild(instaBindButton);
+    const unrestrictButton = makeMenuButton(
+      addonUnrestrictEnabled ? "Disable Unrestrict" : "Enable Unrestrict",
+      { position: "relative", gridColumn: "2", gridRow: "2", minWidth: "300px", minHeight: "76px", padding: "14px 22px" }
+    );
+    unrestrictButton.addEventListener("click", () => {
+      addonSetUnrestrict(!addonUnrestrictEnabled);
+      unrestrictButton.textContent = addonUnrestrictEnabled ? "Disable Unrestrict" : "Enable Unrestrict";
+    });
+    cheatButtons.appendChild(unrestrictButton);
     cheatButtons.style.display = "none";
     overlay.appendChild(cheatButtons);
 
@@ -1466,6 +1518,7 @@
       npcDialogExitObserver.disconnect();
       document.removeEventListener("click", onNpcDialogExitClick, true);
       addonSetTieAnyNpc(false);
+      addonSetUnrestrict(false);
       delete window.__bcShitSettingsMenuInstalled;
     });
   } else {
