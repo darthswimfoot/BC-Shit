@@ -1024,36 +1024,36 @@
         return;
       }
 
-      // The skill bars on the second page are ten separate level blocks.
-      // Their layout follows the profile's 55px skill-row spacing.
+      // Invisible hitboxes over the ten yellow skill blocks on the profile's
+      // second page. The game stores InformationSheetSecondScreen as a
+      // top-level lexical binding, not window.InformationSheetSecondScreen,
+      // so do not gate on a window property that does not exist.
       if (addonSlidersEnabled &&
           window.InformationSheetSelection?.ID === 0 &&
-          window.InformationSheetSecondScreen === true &&
-          Array.isArray(window.Player?.Skill) &&
-          typeof window.SkillChange === "function") {
-        const x = Number(window.MouseX);
-        const y = Number(window.MouseY);
+          Array.isArray(window.InformationSheetSelection?.Skill) &&
+          typeof window.SkillChange === "function" &&
+          typeof window.MouseIn === "function") {
         const barLeft = 1305;
         const barTop = 220;
-        const barPitch = 24;
-        const barWidth = 20;
-        const barHeight = 12;
+        const blockPitch = 24;
+        const blockWidth = 20;
+        const blockHeight = 12;
         const rowPitch = 55;
-        const segment = Math.floor((x - barLeft) / barPitch);
-        const row = Math.floor((y - barTop) / rowPitch);
-        const withinSegment = x >= barLeft && segment >= 0 && segment < 10 &&
-          x <= barLeft + 9 * barPitch + barWidth &&
-          x >= barLeft + segment * barPitch &&
-          x <= barLeft + segment * barPitch + barWidth;
-        const withinRow = row >= 0 && row < window.Player.Skill.length &&
-          y >= barTop + row * rowPitch &&
-          y <= barTop + row * rowPitch + barHeight;
-        if (withinSegment && withinRow) {
-          const skill = window.Player.Skill[row];
-          if (skill && Array.isArray(window.SkillValidSkills) &&
-              window.SkillValidSkills.includes(skill.Type)) {
-            window.SkillChange(skill.Type, segment + 1, 0);
-            return;
+        const skills = window.InformationSheetSelection.Skill;
+
+        for (let row = 0; row < skills.length; row++) {
+          const skill = skills[row];
+          if (!skill || !Array.isArray(window.SkillValidSkills) ||
+              !window.SkillValidSkills.includes(skill.Type)) continue;
+
+          for (let level = 1; level <= 10; level++) {
+            const blockLeft = barLeft + (level - 1) * blockPitch;
+            const blockTop = barTop + row * rowPitch;
+            if (window.MouseIn(blockLeft, blockTop, blockWidth, blockHeight)) {
+              window.SkillChange(skill.Type, level, 0);
+              console.info("[BC-Shit] Set skill", skill.Type, "to", level);
+              return;
+            }
           }
         }
       }
