@@ -1411,7 +1411,7 @@
     const addonMoneyProfileClick = () => {
       const player = window.Player;
       const selection = window.InformationSheetSelection;
-      if (!player || selection !== player || typeof window.MouseIn !== "function") return false;
+      if (!player || selection?.ID !== 0 || typeof window.MouseIn !== "function") return false;
 
       let moneyY = 125 + 55; // Name line, then advance to the next line.
       if (typeof window.CharacterNickname === "function" &&
