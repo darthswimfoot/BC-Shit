@@ -878,6 +878,19 @@
       }
       const previousTarget = window.PrivateCharacterNewClothes;
       try {
+        // Always end the active NPC conversation before opening the clothing editor.
+        // DialogLeave is the game's own dialogue-exit routine; retain the local npc
+        // reference so the correct character is still passed to the appearance editor.
+        if (window.CurrentCharacter != null) {
+          if (typeof window.DialogLeave === "function") {
+            window.DialogLeave();
+          } else {
+            if (window.Player) window.Player.FocusGroup = null;
+            window.CurrentCharacter.FocusGroup = null;
+            window.DialogInventory = null;
+            window.CurrentCharacter = null;
+          }
+        }
         // Reuse the same target flag and appearance editor as the Private Room Dress button.
         window.PrivateCharacterNewClothes = npc;
         window.CharacterAppearanceLoadCharacter(npc);
