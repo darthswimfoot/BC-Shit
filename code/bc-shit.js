@@ -1092,27 +1092,40 @@
     const originalManagementRun = typeof window.ManagementRun === "function" ? window.ManagementRun : null;
     const originalManagementClick = typeof window.ManagementClick === "function" ? window.ManagementClick : null;
     const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
+    const addonRunWithWalkAccess = (callback, thisArg, args) => {
+      const player = window.Player;
+      if (!player || typeof player.CanWalk !== "function") {
+        return callback.apply(thisArg, args);
+      }
+      // Let the game's own Management code draw and handle its one native
+      // Exit button. Temporarily satisfy only its CanWalk() gate, then restore
+      // the exact original instance property/prototype behavior immediately.
+      const hadOwnCanWalk = Object.prototype.hasOwnProperty.call(player, "CanWalk");
+      const ownCanWalkDescriptor = hadOwnCanWalk
+        ? Object.getOwnPropertyDescriptor(player, "CanWalk")
+        : null;
+      try {
+        player.CanWalk = () => true;
+        return callback.apply(thisArg, args);
+      } finally {
+        if (hadOwnCanWalk) {
+          Object.defineProperty(player, "CanWalk", ownCanWalkDescriptor);
+        } else {
+          delete player.CanWalk;
+        }
+      }
+    };
     if (originalManagementRun) {
       window.ManagementRun = function (...args) {
-        const result = originalManagementRun.apply(this, args);
-        // ManagementRun normally greys out/hides its room Exit button when
-        // Player.CanWalk() is false. Keep that same native button available.
-        if (!window.Player?.CanWalk?.() && typeof window.DrawButton === "function") {
-          window.DrawButton(1885, 25, 90, 90, "", "White", "Icons/Exit.png");
-        }
-        return result;
+        return addonRunWithWalkAccess(originalManagementRun, this, args);
       };
     }
     if (originalManagementClick) {
       window.ManagementClick = function (...args) {
-        // Match the room's existing Exit hitbox, but do not gate it on CanWalk.
-        if (window.MouseX >= 1885 && window.MouseX <= 1975 &&
-            window.MouseY >= 25 && window.MouseY <= 115 &&
-            window.CurrentCharacter == null) {
-          if (typeof window.CommonSetScreen === "function") {
-            window.CommonSetScreen("Room", "MainHall");
-          }
-          return;
+        const isExitClick = window.MouseX >= 1885 && window.MouseX < 1975 &&
+          window.MouseY >= 25 && window.MouseY < 115;
+        if (isExitClick) {
+          return addonRunWithWalkAccess(originalManagementClick, this, args);
         }
         return originalManagementClick.apply(this, args);
       };
