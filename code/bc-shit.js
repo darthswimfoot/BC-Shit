@@ -1422,7 +1422,7 @@
       moneyY += 75; // Pronouns line and the larger gap after it.
       moneyY += 55; // "Member for" line; money is drawn on the following line.
 
-      if (!window.MouseIn(325, moneyY - 24, 450, 48)) return false;
+      if (!window.MouseIn(550, moneyY - 24, 450, 48)) return false;
 
       const current = Number(player.Money);
       if (!Number.isSafeInteger(current) || current < 0) {
