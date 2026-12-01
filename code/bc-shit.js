@@ -1103,20 +1103,30 @@
       !window.__bcShitSettingsMenuInstalled) {
     const originalInformationSheetRun = window.InformationSheetRun;
     const originalInformationSheetClick = window.InformationSheetClick;
+    const originalDialogClick = typeof window.DialogClick === "function" ? window.DialogClick : null;
     const originalManagementRun = typeof window.ManagementRun === "function" ? window.ManagementRun : null;
     const originalManagementClick = typeof window.ManagementClick === "function" ? window.ManagementClick : null;
     const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
 
-    // Insta-Bind completes item-application struggle checks immediately while
-    // preserving the game's normal completion callback, item wear, reactions,
-    // chat action, and dialog cleanup. Removal/escape actions remain untouched.
+    // Apply the permission immediately before the game's own dialog click logic
+    // checks whether the current NPC accepts restraint items.
+    if (originalDialogClick) {
+      window.DialogClick = function (...args) {
+        addonEnableNpcItemAccess(window.CurrentCharacter);
+        return originalDialogClick.apply(this, args);
+      };
+    }
+
+    // Insta-Bind immediately completes restraint applications, removals, and
+    // swaps through the game's normal completion callback. This preserves its
+    // inventory updates, item wear, reactions, chat action, and dialog cleanup.
     if (typeof window.DialogStruggleStart === "function" &&
         typeof window.DialogStruggleStop === "function" &&
         !window.__bcShitInstaBindWrapped) {
       const originalDialogStruggleStart = window.DialogStruggleStart;
       window.DialogStruggleStart = function (character, action, previousItem, nextItem, ...args) {
         const result = originalDialogStruggleStart.apply(this, [character, action, previousItem, nextItem, ...args]);
-        if (!addonInstaBindEnabled || !nextItem) return result;
+        if (!addonInstaBindEnabled || (!previousItem && !nextItem)) return result;
 
         const strengthMinigameRunning = window.StruggleProgressCurrentMinigame === "Strength";
         const completion = {
@@ -1449,6 +1459,7 @@
       closeAddonMenu();
       window.InformationSheetRun = originalInformationSheetRun;
       window.InformationSheetClick = originalInformationSheetClick;
+      if (originalDialogClick) window.DialogClick = originalDialogClick;
       if (originalManagementRun) window.ManagementRun = originalManagementRun;
       if (originalManagementClick) window.ManagementClick = originalManagementClick;
       if (originalPrivateLoadCharacter) window.PrivateLoadCharacter = originalPrivateLoadCharacter;
