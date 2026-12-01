@@ -1300,10 +1300,49 @@
       return result;
     };
     window.InformationSheetClick = function (...args) {
-      if (window.InformationSheetSelection?.ID === 0 &&
+      const selection = window.InformationSheetSelection;
+      if (selection?.ID === 0 &&
           window.MouseIn(addonMenuButton.x, addonMenuButton.y,
             addonMenuButton.width, addonMenuButton.height)) {
         openAddonMenu();
+        return;
+      }
+
+      // The player's money is drawn on the first Information Sheet page as
+      // canvas text rather than a DOM value. Make that number editable while
+      // Sliders is enabled, matching the reputation click-to-set workflow.
+      if (addonSlidersEnabled && selection?.ID === 0 &&
+          !window.InformationSheetSecondScreen &&
+          window.MouseIn(550, (() => {
+            const title = window.TitleGet(selection);
+            const extraRows = (selection.Name !== window.CharacterNickname(selection) ? 1 : 0) +
+              (title !== "None" ? 1 : 0) + (selection.MemberNumber != null ? 1 : 0);
+            return 310 + 55 * extraRows;
+          })() - 27, 450, 55)) {
+        const current = Number(selection.Money);
+        if (Number.isFinite(current) && typeof window.prompt === "function") {
+          const entered = window.prompt("Set your money amount:", String(current));
+          if (entered !== null) {
+            const target = Number(entered.trim());
+            if (Number.isSafeInteger(target) && target >= 0) {
+              try {
+                // Set the exact requested balance; CharacterChangeMoney applies
+                // the DoubleMoney cheat multiplier to positive changes.
+                selection.Money = target;
+                if (typeof window.ServerPlayerSync === "function") window.ServerPlayerSync();
+                if (typeof window.InformationSheetLoadCharacter === "function") {
+                  window.InformationSheetLoadCharacter(window.Player);
+                }
+                console.info("[BC-Shit Sliders] Money updated", { previous: current, target });
+              } catch (error) {
+                selection.Money = current;
+                console.error("[BC-Shit Sliders] Failed to update money.", error);
+              }
+            } else {
+              window.alert("Enter a whole number greater than or equal to 0.");
+            }
+          }
+        }
         return;
       }
 
