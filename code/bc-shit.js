@@ -1064,8 +1064,8 @@
       const level = levelIndex + 1;
       event.preventDefault();
       event.stopImmediatePropagation();
-      window.SkillChange(skill.Type, level, 0);
-      console.info("[BC-Shit Sliders] Set skill", skill.Type, "to", level);
+      window.SkillChange(window.Player, skill.Type, level, 0, true);
+      console.info("[BC-Shit Sliders] Requested skill level", { character: window.Player?.Name, skill: skill.Type, level });
     };
     document.addEventListener("click", addonSkillPipClick, true);
     restores.push(() => {
