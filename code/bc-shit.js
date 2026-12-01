@@ -1315,8 +1315,6 @@
         openAddonMenu();
         return;
       }
-      if (addonSlidersEnabled && selection?.ID === 0 && addonMoneyProfileClick()) return;
-
       return originalInformationSheetClick.apply(this, args);
     };
     // R133 renders the Information Sheet skill bars as real DOM pips.
@@ -1426,13 +1424,13 @@
         height: 44
       };
     };
-    const addonMoneyProfileClick = () => {
+    const addonMoneyProfileClick = (canvasX, canvasY) => {
       const player = window.Player;
       const selection = window.InformationSheetSelection;
-      if (!player || selection?.ID !== 0 || typeof window.MouseIn !== "function") return false;
+      if (!player || selection?.ID !== 0) return false;
       const moneyButton = addonMoneyButtonRect();
-      if (!window.MouseIn(moneyButton.x, moneyButton.y,
-        moneyButton.width, moneyButton.height)) return false;
+      if (canvasX < moneyButton.x || canvasX > moneyButton.x + moneyButton.width ||
+          canvasY < moneyButton.y || canvasY > moneyButton.y + moneyButton.height) return false;
 
       const current = Number(player.Money);
       if (!Number.isSafeInteger(current) || current < 0) {
@@ -1456,6 +1454,24 @@
       }
       return true;
     };
+    // Handle the money button from the actual canvas click coordinates.
+    // MainCanvas is a 2D context in BC, so use MainCanvas.canvas for its DOM bounds.
+    const addonMoneyCanvasClick = event => {
+      if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) return;
+      const canvas = window.MainCanvas?.canvas || document.getElementById("MainCanvas");
+      if (!canvas || (event.target !== canvas && !canvas.contains(event.target))) return;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const canvasX = (event.clientX - rect.left) * (canvas.width / rect.width);
+      const canvasY = (event.clientY - rect.top) * (canvas.height / rect.height);
+      if (!addonMoneyProfileClick(canvasX, canvasY)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+    };
+    document.addEventListener("click", addonMoneyCanvasClick, true);
+    restores.push(() => document.removeEventListener("click", addonMoneyCanvasClick, true));
+
     const addonReputationValueClick = event => {
       if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) return;
       const screen = document.querySelector("#information-sheet-screen");
