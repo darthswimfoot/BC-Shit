@@ -1297,10 +1297,10 @@
           "Addon Settings", "White"
         );
         if (addonSlidersEnabled && typeof window.DrawButton === "function") {
-          const moneyY = addonMoneyProfileY(window.InformationSheetSelection);
+          const moneyButton = addonMoneyButtonRect();
           window.DrawButton(
-            addonMoneyButton.x, moneyY - 34,
-            addonMoneyButton.width, addonMoneyButton.height,
+            moneyButton.x, moneyButton.y,
+            moneyButton.width, moneyButton.height,
             "Edit Money", "White"
           );
         }
@@ -1413,27 +1413,26 @@
       ["larp battles", "LARP"],
       ["maid sorority", "Maid"]
     ]);
-    // The money line is canvas-rendered, unlike the DOM reputation rows.
-    // Add a visible button beside it so the edit target is unambiguous.
-    const addonMoneyButton = { x: 1010, width: 170, height: 44 };
-    const addonMoneyProfileY = selection => {
-      let moneyY = 125 + 55;
-      if (typeof window.CharacterNickname === "function" &&
-          selection.Name !== window.CharacterNickname(selection)) moneyY += 55;
-      const currentTitle = typeof window.TitleGet === "function" ? window.TitleGet(selection) : "None";
-      if (currentTitle !== "None") moneyY += 55;
-      if (selection.MemberNumber != null) moneyY += 55;
-      moneyY += 75;
-      moneyY += 55;
-      return moneyY;
+    // The money counter sits in the upper-left profile area. Position the
+    // edit button relative to the game's logical canvas, not guessed profile rows.
+    const addonMoneyButtonRect = () => {
+      const canvas = window.MainCanvas || document.querySelector("canvas");
+      const canvasWidth = Number(canvas?.width) || 2000;
+      const canvasHeight = Number(canvas?.height) || 1000;
+      return {
+        x: Math.round(canvasWidth * 0.46),
+        y: Math.round(canvasHeight * 0.18),
+        width: 170,
+        height: 44
+      };
     };
     const addonMoneyProfileClick = () => {
       const player = window.Player;
       const selection = window.InformationSheetSelection;
       if (!player || selection?.ID !== 0 || typeof window.MouseIn !== "function") return false;
-      const moneyY = addonMoneyProfileY(selection);
-      if (!window.MouseIn(addonMoneyButton.x, moneyY - 34,
-        addonMoneyButton.width, addonMoneyButton.height)) return false;
+      const moneyButton = addonMoneyButtonRect();
+      if (!window.MouseIn(moneyButton.x, moneyButton.y,
+        moneyButton.width, moneyButton.height)) return false;
 
       const current = Number(player.Money);
       if (!Number.isSafeInteger(current) || current < 0) {
@@ -1450,7 +1449,7 @@
       try {
         player.Money = target;
         if (typeof window.ServerPlayerSync === "function") window.ServerPlayerSync();
-        console.info("[BC-Shit Sliders] Money updated", { previous: current, target, profileY: moneyY });
+        console.info("[BC-Shit Sliders] Money updated", { previous: current, target, button: moneyButton });
       } catch (error) {
         player.Money = current;
         console.error("[BC-Shit Sliders] Failed to update money.", error);
