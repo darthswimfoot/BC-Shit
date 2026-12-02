@@ -998,11 +998,12 @@
       }
       const originalSpeechGag = typeof window.SpeechGetTotalGagLevel === "function" ? window.SpeechGetTotalGagLevel : null;
       const originalActivityPrerequisite = typeof window.ActivityCheckPrerequisite === "function" ? window.ActivityCheckPrerequisite : null;
+      const originalInventoryAllow = typeof window.InventoryAllow === "function" ? window.InventoryAllow : null;
       const originalInventoryDisallow = typeof window.InventoryDisallow === "function" ? window.InventoryDisallow : null;
       const originalGenderAllowed = typeof window.CharacterAppearanceGenderAllowed === "function" ? window.CharacterAppearanceGenderAllowed : null;
       addonUnrestrictOriginals = {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryDisallow, originalGenderAllowed
+        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed
       };
       player.CanTalk = () => true;
       player.CanWalk = () => true;
@@ -1022,6 +1023,14 @@
           if (acting === window.Player &&
               ["UseHands", "UseArms", "UseFeet", "UseMouth", "UseTongue"].includes(prerequisite)) return true;
           return originalActivityPrerequisite.call(this, prerequisite, acting, acted, group, ...args);
+        };
+      }
+      // Keep the item menu's usable/unusable sorting consistent with the
+      // prerequisite bypass. This is scoped to the player's dialog item menu.
+      if (originalInventoryAllow) {
+        window.InventoryAllow = function (character, asset, ...args) {
+          if (character === window.Player && window.DialogMenuMode === "items") return true;
+          return originalInventoryAllow.call(this, character, asset, ...args);
         };
       }
       // The item menu validates equipment through InventoryDisallow(), which
@@ -1044,11 +1053,12 @@
     } else if (addonUnrestrictOriginals) {
       const {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryDisallow, originalGenderAllowed
+        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed
       } = addonUnrestrictOriginals;
       for (const [name, method] of Object.entries(methods)) player[name] = method;
       if (originalSpeechGag) window.SpeechGetTotalGagLevel = originalSpeechGag;
       if (originalActivityPrerequisite) window.ActivityCheckPrerequisite = originalActivityPrerequisite;
+      if (originalInventoryAllow) window.InventoryAllow = originalInventoryAllow;
       if (originalInventoryDisallow) window.InventoryDisallow = originalInventoryDisallow;
       if (originalGenderAllowed) window.CharacterAppearanceGenderAllowed = originalGenderAllowed;
       addonUnrestrictOriginals = null;
