@@ -530,7 +530,7 @@
       originalInventoryWear.call(window, character, assetName, groupName, null);
     const removePairedAsset = (character, groupName) =>
       originalInventoryRemove.call(window, character, groupName);
-    const synchronizePair = (character, changedGroup, changedAssetName, removing) => {
+    const synchronizePair = (character, changedGroup, changedAssetName, removing, previousHairFrontColor) => {
       if (!character || pairingCharacters.has(character)) return;
       pairingCharacters.add(character);
       try {
@@ -573,8 +573,26 @@
         if (!removing && pairedFront && pairedBack) {
           const sourceItem = changedGroup === "HairBack" ? pairedBack : pairedFront;
           const targetItem = changedGroup === "HairBack" ? pairedFront : pairedBack;
-          if (copyTogrutaColors(sourceItem, targetItem) &&
-              typeof window.CharacterLoadCanvas === "function") {
+          let colorsChanged = copyTogrutaColors(sourceItem, targetItem);
+          // Keep the original front-hair Main color on both new assets.
+          // Stripes retain their normal default color.
+          if (changedGroup === "HairFront" && previousHairFrontColor != null) {
+            for (const pairedItem of [pairedFront, pairedBack]) {
+              if (Array.isArray(pairedItem.Color)) {
+                const nextColor = pairedItem.Color.slice();
+                if (nextColor[0] !== previousHairFrontColor) {
+                  nextColor[0] = previousHairFrontColor;
+                  pairedItem.Color = nextColor;
+                  colorsChanged = true;
+                }
+              } else if (typeof previousHairFrontColor === "string" &&
+                         pairedItem.Color !== previousHairFrontColor) {
+                pairedItem.Color = previousHairFrontColor;
+                colorsChanged = true;
+              }
+            }
+          }
+          if (colorsChanged && typeof window.CharacterLoadCanvas === "function") {
             togrutaColorSnapshots.set(character, readTogrutaColorSnapshot(character));
             window.CharacterLoadCanvas(character);
           } else {
@@ -600,6 +618,14 @@
           return originalCharacterAppearanceSetItem.call(this, character, group, asset, ...args);
         }
         const previousAssetName = getWornAssetName(character, groupName);
+        const previousFrontItem = groupName === "HairFront"
+          ? character.Appearance?.find(entry => entry?.Asset?.Group?.Name === "HairFront")
+          : null;
+        const previousHairFrontColor = previousFrontItem && previousAssetName !== itemName
+          ? cloneTogrutaColor(Array.isArray(previousFrontItem.Color)
+            ? previousFrontItem.Color[0]
+            : previousFrontItem.Color)
+          : undefined;
         pairingCharacters.add(character);
         let result;
         try {
@@ -618,7 +644,7 @@
           // stack has completed; the InventoryWear wrapper below still handles
           // ordinary inventory changes synchronously after their refresh.
           queueMicrotask(() => {
-            synchronizePair(character, groupName, changedAssetName, removing);
+            synchronizePair(character, groupName, changedAssetName, removing, previousHairFrontColor);
           });
         }
         return result;
@@ -632,6 +658,15 @@
       if (!character || pairingCharacters.has(character)) {
         return originalInventoryWear.call(this, character, assetName, groupName, ...args);
       }
+      const previousFrontItem = groupName === "HairFront"
+        ? character.Appearance?.find(entry => entry?.Asset?.Group?.Name === "HairFront")
+        : null;
+      const previousHairFrontColor = previousFrontItem &&
+        previousFrontItem.Asset?.Name !== itemName
+        ? cloneTogrutaColor(Array.isArray(previousFrontItem.Color)
+          ? previousFrontItem.Color[0]
+          : previousFrontItem.Color)
+        : undefined;
       pairingCharacters.add(character);
       let result;
       try {
@@ -639,7 +674,7 @@
       } finally {
         pairingCharacters.delete(character);
       }
-      synchronizePair(character, groupName, assetName, false);
+      synchronizePair(character, groupName, assetName, false, previousHairFrontColor);
       return result;
     };
 
