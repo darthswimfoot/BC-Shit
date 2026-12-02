@@ -1002,6 +1002,15 @@
       const originalInventoryDisallow = typeof window.InventoryDisallow === "function" ? window.InventoryDisallow : null;
       const originalDialogPrerequisite = typeof window.DialogPrerequisite === "function" ? window.DialogPrerequisite : null;
       const originalGenderAllowed = typeof window.CharacterAppearanceGenderAllowed === "function" ? window.CharacterAppearanceGenderAllowed : null;
+      // R134's dialog equip path starts a struggle sequence before InventoryWear.
+      // Enable the game's native bypass while Unrestrict is active so eligible
+      // self-equips complete automatically instead of leaving the player in
+      // the struggle screen. Preserve the exact prior property descriptor.
+      const restrictionSettings = player.RestrictionSettings;
+      const originalBypassStruggleDescriptor = restrictionSettings
+        ? Object.getOwnPropertyDescriptor(restrictionSettings, "BypassStruggle")
+        : null;
+      if (restrictionSettings) restrictionSettings.BypassStruggle = true;
       const equipTraceOriginals = {};
       const equipTraceNames = [
         "DialogItemClick", "DialogInventoryClick", "InventoryWear",
@@ -1022,6 +1031,7 @@
       addonUnrestrictOriginals = {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
         originalInventoryAllow, originalInventoryDisallow, originalDialogPrerequisite, originalGenderAllowed,
+        restrictionSettings, originalBypassStruggleDescriptor,
         equipTraceOriginals, traceClickHandler
       };
       document.addEventListener("click", traceClickHandler, true);
@@ -1117,6 +1127,7 @@
       const {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
         originalInventoryAllow, originalInventoryDisallow, originalDialogPrerequisite, originalGenderAllowed,
+        restrictionSettings, originalBypassStruggleDescriptor,
         equipTraceOriginals, traceClickHandler
       } = addonUnrestrictOriginals;
       for (const [name, method] of Object.entries(methods)) player[name] = method;
@@ -1126,6 +1137,13 @@
       if (originalInventoryDisallow) window.InventoryDisallow = originalInventoryDisallow;
       if (originalDialogPrerequisite) window.DialogPrerequisite = originalDialogPrerequisite;
       if (originalGenderAllowed) window.CharacterAppearanceGenderAllowed = originalGenderAllowed;
+      if (restrictionSettings) {
+        if (originalBypassStruggleDescriptor) {
+          Object.defineProperty(restrictionSettings, "BypassStruggle", originalBypassStruggleDescriptor);
+        } else {
+          delete restrictionSettings.BypassStruggle;
+        }
+      }
       for (const [name, original] of Object.entries(equipTraceOriginals || {})) window[name] = original;
       if (traceClickHandler) document.removeEventListener("click", traceClickHandler, true);
       addonUnrestrictOriginals = null;
