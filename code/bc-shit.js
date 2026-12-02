@@ -1048,11 +1048,67 @@
           if (trace) console.log("[BC-Shit Unrestrict trace] " + name + " called", {
             thisValue: this === window ? "window" : this === player ? "Player" : this,
             args: describeTraceArgs(args),
-            rawArgs: args
+            rawArgs: args,
+            stack: name === "DialogItemClick" ? new Error().stack : undefined
           });
+          // Probe the R134 equip gates at the DialogItemClick boundary. Internal
+          // game calls may not pass through window-level wrappers, so evaluate
+          // each gate directly and report its result without changing it.
+          let gateProbe = null;
+          if (trace && name === "DialogItemClick") {
+            const clickItem = args.find(value => value && value.Asset && value.Asset.Group);
+            const target = args.find(value => value && typeof value.ID === "number" && Array.isArray(value.Inventory)) ||
+              (typeof window.CharacterGetCurrent === "function" ? window.CharacterGetCurrent() : null);
+            const safeCheck = (label, callback) => {
+              try { return { label, value: callback() }; }
+              catch (error) { return { label, error: String(error) }; }
+            };
+            if (target && clickItem) {
+              const currentItem = target.FocusGroup && typeof window.InventoryGet === "function"
+                ? window.InventoryGet(target, target.FocusGroup.Name) : null;
+              const asset = clickItem.Asset;
+              gateProbe = {
+                target: { id: target.ID, name: target.Name, isPlayer: target === player,
+                  focusGroup: target.FocusGroup && target.FocusGroup.Name },
+                clicked: { name: asset.Name, group: asset.Group && asset.Group.Name,
+                  category: asset.Category, wear: asset.Wear, selfBondage: asset.SelfBondage,
+                  worn: clickItem.Worn },
+                currentItem: currentItem && { name: currentItem.Asset && currentItem.Asset.Name,
+                  group: currentItem.Asset && currentItem.Asset.Group && currentItem.Asset.Group.Name },
+                gates: [
+                  safeCheck("InventoryBlockedOrLimited", () => window.InventoryBlockedOrLimited(target, clickItem)),
+                  safeCheck("InventoryGroupIsBlocked(target,null,true)", () => window.InventoryGroupIsBlocked(target, null, true)),
+                  safeCheck("InventoryGroupIsBlocked(target)", () => window.InventoryGroupIsBlocked(target)),
+                  safeCheck("InventoryAllow", () => window.InventoryAllow(target, asset)),
+                  safeCheck("InventoryChatRoomAllow", () => window.InventoryChatRoomAllow(asset.Category)),
+                  safeCheck("DialogAllowItemClick", () => window.DialogAllowItemClick(currentItem, clickItem)),
+                  safeCheck("DialogAlwaysAllowRestraint", () => window.DialogAlwaysAllowRestraint()),
+                  safeCheck("SelfBondageSkill", () => window.SkillGetLevel(player, "SelfBondage"))
+                ]
+              };
+            } else {
+              gateProbe = { note: "Could not identify target character and clicked inventory item from arguments",
+                argCount: args.length, args: describeTraceArgs(args) };
+            }
+            console.log("[BC-Shit Unrestrict gate probe] before DialogItemClick", gateProbe);
+          }
           try {
             const result = original.apply(this, args);
             if (trace) console.log("[BC-Shit Unrestrict trace] " + name + " returned", result);
+            if (trace && name === "DialogItemClick") {
+              const target = args.find(value => value && typeof value.ID === "number" && Array.isArray(value.Inventory)) ||
+                (typeof window.CharacterGetCurrent === "function" ? window.CharacterGetCurrent() : null);
+              const clicked = args.find(value => value && value.Asset && value.Asset.Group);
+              const group = clicked && clicked.Asset && clicked.Asset.Group && clicked.Asset.Group.Name;
+              console.log("[BC-Shit Unrestrict gate probe] after DialogItemClick", {
+                dialogMode: window.DialogMenuMode,
+                currentCharacterIsPlayer: window.CurrentCharacter === player,
+                targetIsPlayer: target === player,
+                targetItemAfter: target && group && typeof window.InventoryGet === "function"
+                  ? window.InventoryGet(target, group) : undefined,
+                focusGroup: target && target.FocusGroup && target.FocusGroup.Name
+              });
+            }
             return result;
           } catch (error) {
             if (trace) console.error("[BC-Shit Unrestrict trace] " + name + " threw", error);
