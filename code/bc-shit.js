@@ -1001,50 +1001,12 @@
       const originalInventoryAllow = typeof window.InventoryAllow === "function" ? window.InventoryAllow : null;
       const originalInventoryDisallow = typeof window.InventoryDisallow === "function" ? window.InventoryDisallow : null;
       const originalGenderAllowed = typeof window.CharacterAppearanceGenderAllowed === "function" ? window.CharacterAppearanceGenderAllowed : null;
-      const equipDiagnosticOriginals = {};
-      // Capture the item-menu click path without changing its decisions. These
-      // logs will show whether the click handler reaches the actual wear APIs.
-      for (const name of ["DialogItemClick", "DialogInventoryClick", "InventoryWear", "InventoryWearCraft", "CharacterAppearanceSetItem"]) {
-        if (typeof window[name] === "function") equipDiagnosticOriginals[name] = window[name];
-      }
+      const originalInventoryGroupIsBlockedForCharacter = typeof window.InventoryGroupIsBlockedForCharacter === "function" ? window.InventoryGroupIsBlockedForCharacter : null;
       addonUnrestrictOriginals = {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
         originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
-        equipDiagnosticOriginals
+        originalInventoryGroupIsBlockedForCharacter
       };
-      const diagnosticContext = () => addonUnrestrictEnabled &&
-        window.CurrentCharacter === window.Player;
-      const describeEquipArgs = args => args.map((value, index) => {
-        if (value == null || ["string", "number", "boolean"].includes(typeof value)) return value;
-        if (Array.isArray(value)) return { index, type: "Array", length: value.length };
-        return {
-          index,
-          type: value.constructor && value.constructor.name || typeof value,
-          Name: value.Name,
-          Group: value.Group,
-          Asset: value.Asset && value.Asset.Name,
-          AssetGroup: value.AssetGroup && value.AssetGroup.Name,
-          ID: value.ID
-        };
-      });
-      for (const [name, original] of Object.entries(equipDiagnosticOriginals)) {
-        window[name] = function (...args) {
-          const trace = diagnosticContext();
-          if (trace) console.log("[BC-Shit Unrestrict] " + name + " called", {
-            dialogMenuMode: window.DialogMenuMode,
-            args: describeEquipArgs(args),
-            rawArgs: args
-          });
-          try {
-            const result = original.apply(this, args);
-            if (trace) console.log("[BC-Shit Unrestrict] " + name + " returned", result);
-            return result;
-          } catch (error) {
-            if (trace) console.error("[BC-Shit Unrestrict] " + name + " threw", error);
-            throw error;
-          }
-        };
-      }
       player.CanTalk = () => true;
       player.CanWalk = () => true;
       player.CanInteract = () => true;
@@ -1101,6 +1063,15 @@
           return result;
         };
       }
+      // Existing restraints can block entire groups (for example, a hood blocking
+      // gags). Unrestrict bypasses that group-level restriction only when the
+      // player is the character being equipped in the item dialog.
+      if (originalInventoryGroupIsBlockedForCharacter) {
+        window.InventoryGroupIsBlockedForCharacter = function (character, groupName, activity = false) {
+          if (character === player && window.CurrentCharacter === player && window.DialogMenuMode === "items") return false;
+          return originalInventoryGroupIsBlockedForCharacter.call(this, character, groupName, activity);
+        };
+      }
       // Opposite-gender items are filtered while the dialog item list is built.
       // Scope this bypass to the player's item menu; leave the wardrobe unchanged.
       if (originalGenderAllowed) {
@@ -1113,7 +1084,7 @@
       const {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
         originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
-        equipDiagnosticOriginals
+        originalInventoryGroupIsBlockedForCharacter
       } = addonUnrestrictOriginals;
       for (const [name, method] of Object.entries(methods)) player[name] = method;
       if (originalSpeechGag) window.SpeechGetTotalGagLevel = originalSpeechGag;
@@ -1121,7 +1092,7 @@
       if (originalInventoryAllow) window.InventoryAllow = originalInventoryAllow;
       if (originalInventoryDisallow) window.InventoryDisallow = originalInventoryDisallow;
       if (originalGenderAllowed) window.CharacterAppearanceGenderAllowed = originalGenderAllowed;
-      for (const [name, original] of Object.entries(equipDiagnosticOriginals || {})) window[name] = original;
+      if (originalInventoryGroupIsBlockedForCharacter) window.InventoryGroupIsBlockedForCharacter = originalInventoryGroupIsBlockedForCharacter;
       addonUnrestrictOriginals = null;
     }
   };
