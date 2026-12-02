@@ -551,7 +551,18 @@
               wearPairedAsset(character, itemName, "HairFront");
             }
           } else if (frontName === itemName) {
+            // Preserve the Togruta Main color when falling back to native HairFront1.
+            const togrutaFront = getWornTogrutaItem(character, "HairFront", itemName);
+            const togrutaColors = togrutaFront?.Color;
+            const mainColor = Array.isArray(togrutaColors) ? togrutaColors[0] : togrutaColors;
             wearPairedAsset(character, "HairFront1", "HairFront");
+            const fallbackFront = getWornTogrutaItem(character, "HairFront", "HairFront1");
+            if (fallbackFront && mainColor != null) {
+              fallbackFront.Color = mainColor;
+              if (typeof window.CharacterLoadCanvas === "function") {
+                window.CharacterLoadCanvas(character);
+              }
+            }
           }
         }
 
