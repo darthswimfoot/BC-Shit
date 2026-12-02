@@ -75,15 +75,18 @@
   // bare layer records that can lack the metadata required by CommonDraw.
   const frontRuntimeTemplate = window.AssetGet("Female3DCG", "HairFront", "HairFront1");
   const backRuntimeTemplate = window.AssetGet("Female3DCG", "HairBack", "HairBack1");
-  const makeTogrutaLayers = (runtimeTemplate, rawTemplate) => {
+  const makeTogrutaLayers = (runtimeTemplate, rawTemplate, priority) => {
     const templateLayer = runtimeTemplate?.Layer?.[0] || rawTemplate?.Layer?.[0] || {};
     return [
-      { ...templateLayer, Name: "Main" },
-      { ...templateLayer, Name: "Stripes" }
+      { ...templateLayer, Name: "Main", ...(priority == null ? {} : { Priority: priority }) },
+      { ...templateLayer, Name: "Stripes", ...(priority == null ? {} : { Priority: priority }) }
     ];
   };
   const frontTogrutaLayers = makeTogrutaLayers(frontRuntimeTemplate, base);
-  const backTogrutaLayers = makeTogrutaLayers(backRuntimeTemplate, backBase);
+  // HairBack1's first runtime layer carries Priority 5. Since an explicit
+  // layer priority overrides the asset-level priority in AssetMapLayer,
+  // set both custom back layers to the intended depth explicitly.
+  const backTogrutaLayers = makeTogrutaLayers(backRuntimeTemplate, backBase, 50);
   const mapImageUrl = url => {
     if (typeof url !== "string") return url;
     const path = url.split("?")[0];
