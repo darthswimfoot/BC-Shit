@@ -1029,7 +1029,7 @@
       // prerequisite bypass. This is scoped to the player's dialog item menu.
       if (originalInventoryAllow) {
         window.InventoryAllow = function (character, asset, ...args) {
-          if (character === window.Player && window.DialogMenuMode === "items") return true;
+          if (window.CurrentCharacter === window.Player && window.DialogMenuMode === "items") return true;
           return originalInventoryAllow.call(this, character, asset, ...args);
         };
       }
@@ -1038,7 +1038,7 @@
       // checks only while equipping items on the player through the dialog menu.
       if (originalInventoryDisallow) {
         window.InventoryDisallow = function (character, asset, ...args) {
-          if (character === window.Player && window.DialogMenuMode === "items") return null;
+          if (window.CurrentCharacter === window.Player && window.DialogMenuMode === "items") return null;
           return originalInventoryDisallow.call(this, character, asset, ...args);
         };
       }
