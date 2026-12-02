@@ -1970,6 +1970,6 @@
     delete window.__restoreBCShitHeadTails;
     void 0;
   };
-  console.log("Togruta head-tails registered in HairFront and HairBack.");
+  console.log("[BC-Shit] Addon loaded successfully.");
   alert("Addon Loaded.");
 })();
