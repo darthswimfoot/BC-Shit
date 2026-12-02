@@ -1040,7 +1040,7 @@
     const requested = [
       { label: "Studded Blindfold", groups: ["ItemHead"], names: ["StuddedBlindfold"] },
       { label: "GGTS Helmet", groups: ["ItemHood"], names: ["FuturisticHelmet"] },
-      { label: "GGTS Slave Helmet", groups: ["ItemHood"], names: ["GGTSSlaveHelmet", "FuturisticHelmetSlave", "TechnoHelmetSlave", "TechnoHelmet1"] },
+      { label: "GGTS Slave Helmet", groups: ["ItemHood"], names: ["GGTSSlaveHelmet", "FuturisticHelmetSlave", "TechnoHelmetSlave"] },
       { label: "Pony Hood", groups: ["ItemHood"], names: ["PonyHood"] },
       { label: "Serving Tray (body)", groups: ["ItemMisc"], names: ["ServingTray"] },
       { label: "Serving Tray (torso)", groups: ["ItemTorso"], names: ["ServingTray"] },
@@ -1096,15 +1096,12 @@
           }
           const exactName = spec.names.some(name => normalize(name) === normalize(asset.Name));
           const exactDescription = descriptions.some(value => value && normalize(value) === wanted);
-          const technoHelmetAlias = spec.label === "GGTS Slave Helmet" &&
-            (normalize(asset.Name) === "technohelmet1" ||
-             descriptions.some(value => normalize(value) === "technohelmet"));
-          if (exactName || exactDescription || technoHelmetAlias) {
+          if (exactName || exactDescription) {
             const preferred = spec.groups.includes(group.Name);
             matches.push({
               asset, group,
               score: (exactName ? 100 : 0) + (exactDescription ? 80 : 0) +
-                (technoHelmetAlias ? 60 : 0) + (preferred ? 10 : 0)
+                (preferred ? 10 : 0)
             });
           }
         }
@@ -1115,10 +1112,35 @@
         resolved.push({ Name: best.asset.Name, Group: best.group.Name });
       } else {
         unresolved.push(spec.label);
+        const describeAsset = (asset, groupName) => {
+          let dynamicName = "";
+          let displayName = "";
+          try {
+            if (typeof asset.DynamicName === "function") dynamicName = asset.DynamicName(player) || "";
+          } catch (error) { dynamicName = "[DynamicName threw: " + String(error) + "]"; }
+          try {
+            if (typeof window.AssetDescription === "function") displayName = window.AssetDescription(asset) || "";
+          } catch (error) { displayName = "[AssetDescription threw: " + String(error) + "]"; }
+          return {
+            group: groupName,
+            name: asset.Name,
+            description: asset.Description || "",
+            dynamicName,
+            assetDescription: displayName,
+            value: asset.Value
+          };
+        };
+        const hoodGroup = groupByName.get("ItemHood");
         console.warn("[BC-Shit Cheats] Requested item not matched in live asset definitions.", {
           requested: spec.label,
           preferredGroups: spec.groups,
           searchedGroups: searchGroups.map(group => group.Name),
+          // Full hood listing is intentional: the missing GGTS Slave Helmet may
+          // have an unexpected internal name or a dynamic display name.
+          allItemHoodAssets: spec.label === "GGTS Slave Helmet" && hoodGroup
+            ? hoodGroup.Asset.filter(asset => asset && typeof asset.Name === "string")
+                .map(asset => describeAsset(asset, hoodGroup.Name))
+            : undefined,
           possibleCandidates: searchGroups.flatMap(group => group.Asset
             .filter(asset => asset && typeof asset.Name === "string")
             .map(asset => ({ group: group.Name, name: asset.Name, description: asset.Description })))
