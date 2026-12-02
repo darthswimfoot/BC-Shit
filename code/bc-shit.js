@@ -1040,7 +1040,7 @@
     const requested = [
       { label: "Studded Blindfold", groups: ["ItemHead"], names: ["StuddedBlindfold"] },
       { label: "GGTS Helmet", groups: ["ItemHood"], names: ["FuturisticHelmet"] },
-      { label: "GGTS Slave Helmet", groups: ["ItemHood"], names: ["GGTSSlaveHelmet", "FuturisticHelmetSlave", "TechnoHelmetSlave"] },
+      { label: "GGTS Slave Helmet", groups: ["ItemHood"], names: ["GGTSSlaveHelmet", "FuturisticHelmetSlave", "TechnoHelmetSlave", "TechnoHelmet1"] },
       { label: "Pony Hood", groups: ["ItemHood"], names: ["PonyHood"] },
       { label: "Serving Tray (body)", groups: ["ItemMisc"], names: ["ServingTray"] },
       { label: "Serving Tray (torso)", groups: ["ItemTorso"], names: ["ServingTray"] },
@@ -1074,29 +1074,60 @@
     const unresolved = [];
 
     for (const spec of requested) {
-      let found = false;
-      for (const groupName of spec.groups) {
-        const group = groupByName.get(groupName);
-        if (!group) continue;
-        const candidates = group.Asset.filter(asset => asset && typeof asset.Name === "string");
-        let asset = candidates.find(candidate => spec.names.includes(candidate.Name));
-        if (!asset) {
-          const wanted = normalize(spec.label.replace(/ \([^)]*\)$/, ""));
-          asset = candidates.find(candidate => {
-            let displayName = candidate.Description || candidate.Name;
-            if (typeof candidate.DynamicName === "function") {
-              try { displayName = candidate.DynamicName(player) || displayName; } catch (_) {}
-            }
-            return normalize(displayName) === wanted;
-          });
+      // Search the preferred slot first, but don't assume the current asset
+      // group matches the slot where the item appears in item permissions.
+      const preferredGroups = spec.groups.map(name => groupByName.get(name)).filter(Boolean);
+      const searchGroups = [
+        ...preferredGroups,
+        ...[...groupByName.values()].filter(group => !spec.groups.includes(group.Name))
+      ];
+      const wanted = normalize(spec.label.replace(/ \\([^)]*\\)$/, ""));
+      const matches = [];
+      for (const group of searchGroups) {
+        for (const asset of group.Asset) {
+          if (!asset || typeof asset.Name !== "string" || !asset.Name) continue;
+          const dynamicName = (() => {
+            if (typeof asset.DynamicName !== "function") return "";
+            try { return asset.DynamicName(player) || ""; } catch (_) { return ""; }
+          })();
+          const descriptions = [asset.Description, dynamicName];
+          if (typeof window.AssetDescription === "function") {
+            try { descriptions.push(window.AssetDescription(asset)); } catch (_) {}
+          }
+          const exactName = spec.names.some(name => normalize(name) === normalize(asset.Name));
+          const exactDescription = descriptions.some(value => value && normalize(value) === wanted);
+          const technoHelmetAlias = spec.label === "GGTS Slave Helmet" &&
+            (normalize(asset.Name) === "technohelmet1" ||
+             descriptions.some(value => normalize(value) === "technohelmet"));
+          if (exactName || exactDescription || technoHelmetAlias) {
+            const preferred = spec.groups.includes(group.Name);
+            matches.push({
+              asset, group,
+              score: (exactName ? 100 : 0) + (exactDescription ? 80 : 0) +
+                (technoHelmetAlias ? 60 : 0) + (preferred ? 10 : 0)
+            });
+          }
         }
-        if (!asset) continue;
-        // Explicitly requested items bypass the game's normal inventory-availability
-        // gate; InventoryAdd still verifies that the asset exists in this group.
-        resolved.push({ Name: asset.Name, Group: group.Name });
-        found = true;
       }
-      if (!found) unresolved.push(spec.label);
+      matches.sort((a, b) => b.score - a.score);
+      const best = matches[0];
+      if (best) {
+        resolved.push({ Name: best.asset.Name, Group: best.group.Name });
+      } else {
+        unresolved.push(spec.label);
+        console.warn("[BC-Shit Cheats] Requested item not matched in live asset definitions.", {
+          requested: spec.label,
+          preferredGroups: spec.groups,
+          searchedGroups: searchGroups.map(group => group.Name),
+          possibleCandidates: searchGroups.flatMap(group => group.Asset
+            .filter(asset => asset && typeof asset.Name === "string")
+            .map(asset => ({ group: group.Name, name: asset.Name, description: asset.Description })))
+            .filter(item => {
+              const text = normalize(item.name + " " + (item.description || ""));
+              return spec.label.split(/\\s+/).some(word => word.length > 3 && text.includes(normalize(word)));
+            }).slice(0, 30)
+        });
+      }
     }
 
     // Also include every zero-value item, as before.
