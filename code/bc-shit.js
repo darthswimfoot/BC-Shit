@@ -1035,16 +1035,85 @@
       return;
     }
 
-    const items = [];
-    for (const group of groups) {
-      if (!group || group.Family !== player.AssetFamily || !Array.isArray(group.Asset)) continue;
-      for (const asset of group.Asset) {
-        if (!asset || asset.Value !== 0 || typeof asset.Name !== "string" || !asset.Name) continue;
-        // Respect the game's own rule for whether an asset may appear in inventory.
+    // Explicit exceptions reported missing by the user. Resolve against the live
+    // asset database so item naming differences between game versions are handled.
+    const requested = [
+      { label: "Studded Blindfold", groups: ["ItemHead"], names: ["StuddedBlindfold"] },
+      { label: "GGTS Helmet", groups: ["ItemHood"], names: ["FuturisticHelmet"] },
+      { label: "GGTS Slave Helmet", groups: ["ItemHood"], names: ["GGTSSlaveHelmet", "FuturisticHelmetSlave", "TechnoHelmetSlave"] },
+      { label: "Pony Hood", groups: ["ItemHood"], names: ["PonyHood"] },
+      { label: "Serving Tray (body)", groups: ["ItemMisc"], names: ["ServingTray"] },
+      { label: "Serving Tray (torso)", groups: ["ItemTorso"], names: ["ServingTray"] },
+      { label: "Bit Gag", groups: ["ItemMouth", "ItemMouth2", "ItemMouth3"], names: ["HarnessPonyBits"] },
+      { label: "Duster Gag", groups: ["ItemMouth", "ItemMouth2", "ItemMouth3"], names: ["DusterGag"] },
+      { label: "Nursery Milk", groups: ["ItemMouth", "ItemMouth2", "ItemMouth3"], names: ["RegressedMilk", "NurseryMilk"] },
+      { label: "Medical Bed Restraints (arms)", groups: ["ItemArms"], names: ["MedicalBedRestraints"] },
+      { label: "Pillory", groups: ["ItemArms"], names: ["Pillory"] },
+      { label: "Lover Name Tag", groups: ["ItemNeckAccessories"], names: ["CollarNameTagLover", "LoverNameTag"] },
+      { label: "Hoof Mittens", groups: ["ItemHands"], names: ["HoofMittens"] },
+      { label: "Baguette", groups: ["ItemHandheld"], names: ["Baguette"] },
+      { label: "Cosplay Girl Power Staff", groups: ["ItemHandheld"], names: ["CosplayGirlPowerStaff"] },
+      { label: "Gavel", groups: ["ItemHandheld"], names: ["Gavel"] },
+      { label: "For Sale Sign", groups: ["ItemHandheld"], names: ["ForSaleSign"] },
+      { label: "Long Duster", groups: ["ItemHandheld"], names: ["LongDuster"] },
+      { label: "Tennis Racket", groups: ["ItemHandheld"], names: ["TennisRacket"] },
+      { label: "Water Filled Milk Can", groups: ["ItemDevices"], names: ["MilkCan", "WaterFilledMilkCan"] },
+      { label: "Water Torture Cell", groups: ["ItemDevices"], names: ["WaterCell", "WaterTortureCell"] },
+      { label: "Love Chastity Belt", groups: ["ItemPelvis"], names: ["LoveChastityBelt"] },
+      { label: "Strap-On Panties", groups: ["ItemPelvis"], names: ["StraponPanties"] },
+      { label: "Lovers Vibrator", groups: ["ItemVulva"], names: ["LoversVibrator"] },
+      { label: "Medical Bed Restraints (legs)", groups: ["ItemLegs"], names: ["MedicalBedRestraints"] },
+      { label: "Medical Bed Restraints (ankles)", groups: ["ItemFeet"], names: ["MedicalBedRestraints"] },
+      { label: "Medical Bed Restraints (feet)", groups: ["ItemBoots"], names: ["MedicalBedRestraints"] },
+      { label: "Pony Boots", groups: ["ItemBoots", "Shoes"], names: ["PonyBoots"] }
+    ];
+    const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const groupByName = new Map(groups
+      .filter(group => group && group.Family === player.AssetFamily && Array.isArray(group.Asset))
+      .map(group => [group.Name, group]));
+    const resolved = [];
+    const unresolved = [];
+
+    for (const spec of requested) {
+      let found = false;
+      for (const groupName of spec.groups) {
+        const group = groupByName.get(groupName);
+        if (!group) continue;
+        const candidates = group.Asset.filter(asset => asset && typeof asset.Name === "string");
+        let asset = candidates.find(candidate => spec.names.includes(candidate.Name));
+        if (!asset) {
+          const wanted = normalize(spec.label.replace(/ \([^)]*\)$/, ""));
+          asset = candidates.find(candidate => {
+            let displayName = candidate.Description || candidate.Name;
+            if (typeof candidate.DynamicName === "function") {
+              try { displayName = candidate.DynamicName(player) || displayName; } catch (_) {}
+            }
+            return normalize(displayName) === wanted;
+          });
+        }
+        if (!asset) continue;
         if (typeof asset.DynamicAllowInventoryAdd === "function") {
           try {
             if (!asset.DynamicAllowInventoryAdd(player)) continue;
           } catch (error) {
+            console.debug("[BC-Shit Cheats] Skipped restricted explicit item.", spec.label, error);
+            continue;
+          }
+        }
+        resolved.push({ Name: asset.Name, Group: group.Name });
+        found = true;
+      }
+      if (!found) unresolved.push(spec.label);
+    }
+
+    // Also include every zero-value item, as before.
+    const items = [];
+    for (const group of groupByName.values()) {
+      for (const asset of group.Asset) {
+        if (!asset || asset.Value !== 0 || typeof asset.Name !== "string" || !asset.Name) continue;
+        if (typeof asset.DynamicAllowInventoryAdd === "function") {
+          try { if (!asset.DynamicAllowInventoryAdd(player)) continue; }
+          catch (error) {
             console.debug("[BC-Shit Cheats] Skipped asset whose inventory rule threw.", asset.Name, error);
             continue;
           }
@@ -1053,26 +1122,28 @@
       }
     }
 
+    const combined = new Map();
+    for (const item of [...items, ...resolved]) combined.set(item.Group + "\\u0000" + item.Name, item);
     const before = player.Inventory.length;
     try {
+      const batch = [...combined.values()];
       if (typeof window.InventoryAddMany === "function") {
-        window.InventoryAddMany(player, items, false);
+        window.InventoryAddMany(player, batch, false);
       } else {
-        for (const item of items) window.InventoryAdd(player, item.Name, item.Group, false);
+        for (const item of batch) window.InventoryAdd(player, item.Name, item.Group, false);
       }
       const added = player.Inventory.length - before;
       if (added > 0 && typeof window.ServerPlayerInventorySync === "function") {
         window.ServerPlayerInventorySync();
       }
-      console.info("[BC-Shit Cheats] Added non-buyable inventory items.", {
-        eligible: items.length,
-        added,
-        alreadyOwned: items.length - added
+      console.info("[BC-Shit Cheats] Added non-buyable and requested missing items.", {
+        eligible: batch.length, added, alreadyOwned: batch.length - added, unresolved
       });
-      window.alert?.(`Added ${added} non-buyable items to your inventory (${items.length} eligible).`);
+      const missingText = unresolved.length ? "\\nCould not find in this game version: " + unresolved.join(", ") : "";
+      window.alert?.(`Added ${added} items (${batch.length} eligible, including the requested missing items).${missingText}`);
     } catch (error) {
-      console.error("[BC-Shit Cheats] Failed to add non-buyable items.", error);
-      window.alert?.("Could not add all non-buyable items. Check the console for details.");
+      console.error("[BC-Shit Cheats] Failed to add items.", error);
+      window.alert?.("Could not add all items. Check the console for details.");
     }
   };
   const closeAddonMenu = () => {
@@ -1176,7 +1247,7 @@
       unrestrictButton.textContent = addonUnrestrictEnabled ? "Disable Unrestrict" : "Enable Unrestrict";
     });
     cheatButtons.appendChild(unrestrictButton);
-    const addItemsButton = makeMenuButton("Add All Non-Buyable Items", {
+    const addItemsButton = makeMenuButton("Add All Non-Buyable + Missing Items", {
       position: "relative", gridColumn: "1 / span 2", gridRow: "3",
       minWidth: "300px", minHeight: "76px", padding: "14px 22px"
     });
