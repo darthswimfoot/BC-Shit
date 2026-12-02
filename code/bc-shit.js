@@ -1011,17 +1011,17 @@
       for (const name of equipTraceNames) {
         if (typeof window[name] === "function") equipTraceOriginals[name] = window[name];
       }
-      addonUnrestrictOriginals = {
-        player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
-        equipTraceOriginals, traceClickHandler
-      };
       let traceClickActive = false;
       const traceClickHandler = () => {
         if (!addonUnrestrictEnabled || window.CurrentCharacter !== player ||
             window.DialogMenuMode !== "items") return;
         traceClickActive = true;
         setTimeout(() => { traceClickActive = false; }, 0);
+      };
+      addonUnrestrictOriginals = {
+        player, methods, originalSpeechGag, originalActivityPrerequisite,
+        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
+        equipTraceOriginals, traceClickHandler
       };
       document.addEventListener("click", traceClickHandler, true);
       const traceEquipContext = () => traceClickActive && addonUnrestrictEnabled &&
