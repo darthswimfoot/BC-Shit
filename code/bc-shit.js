@@ -998,12 +998,11 @@
       }
       const originalSpeechGag = typeof window.SpeechGetTotalGagLevel === "function" ? window.SpeechGetTotalGagLevel : null;
       const originalActivityPrerequisite = typeof window.ActivityCheckPrerequisite === "function" ? window.ActivityCheckPrerequisite : null;
-      const originalInventoryAllow = typeof window.InventoryAllow === "function" ? window.InventoryAllow : null;
-      const originalInventoryPrerequisiteMessage = typeof window.InventoryPrerequisiteMessage === "function" ? window.InventoryPrerequisiteMessage : null;
+      const originalInventoryDisallow = typeof window.InventoryDisallow === "function" ? window.InventoryDisallow : null;
       const originalGenderAllowed = typeof window.CharacterAppearanceGenderAllowed === "function" ? window.CharacterAppearanceGenderAllowed : null;
       addonUnrestrictOriginals = {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryAllow, originalInventoryPrerequisiteMessage, originalGenderAllowed
+        originalInventoryDisallow, originalGenderAllowed
       };
       player.CanTalk = () => true;
       player.CanWalk = () => true;
@@ -1025,40 +1024,32 @@
           return originalActivityPrerequisite.call(this, prerequisite, acting, acted, group, ...args);
         };
       }
-      // Let the player equip assets regardless of body/genital prerequisites or
-      // clothing access checks (e.g. a toy under several layers of clothing).
-      if (originalInventoryAllow) {
-        window.InventoryAllow = function (character, asset, prerequisites, setDialog) {
-          if (character === window.Player) return true;
-          return originalInventoryAllow.call(this, character, asset, prerequisites, setDialog);
+      // The item menu validates equipment through InventoryDisallow(), which
+      // evaluates prerequisites on a temporary character clone. Bypass those
+      // checks only while equipping items on the player through the dialog menu.
+      if (originalInventoryDisallow) {
+        window.InventoryDisallow = function (character, asset, ...args) {
+          if (character === window.Player && window.DialogMenuMode === "items") return null;
+          return originalInventoryDisallow.call(this, character, asset, ...args);
         };
       }
-      // The wardrobe also calls InventoryPrerequisiteMessage directly to decide
-      // whether an item is selectable. Bypass only body-access/clothing checks
-      // for the player; preserve other prerequisite rules and all NPC behavior.
-      if (originalInventoryPrerequisiteMessage) {
-        window.InventoryPrerequisiteMessage = function (character, prerequisite, ...args) {
-          if (character === window.Player &&
-              ["AccessTorso", "AccessBreast", "AccessBreastSuitZip", "AccessVulva", "AccessButt"].includes(prerequisite)) return "";
-          return originalInventoryPrerequisiteMessage.call(this, character, prerequisite, ...args);
-        };
-      }
-      // Ignore room gender restrictions when building the player's wardrobe.
+      // Opposite-gender items are filtered while the dialog item list is built.
+      // Scope this bypass to the player's item menu; leave the wardrobe unchanged.
       if (originalGenderAllowed) {
-        window.CharacterAppearanceGenderAllowed = function (asset) {
-          return true;
+        window.CharacterAppearanceGenderAllowed = function (asset, ...args) {
+          if (window.DialogMenuMode === "items" && window.CurrentCharacter === window.Player) return true;
+          return originalGenderAllowed.call(this, asset, ...args);
         };
       }
     } else if (addonUnrestrictOriginals) {
       const {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryAllow, originalInventoryPrerequisiteMessage, originalGenderAllowed
+        originalInventoryDisallow, originalGenderAllowed
       } = addonUnrestrictOriginals;
       for (const [name, method] of Object.entries(methods)) player[name] = method;
       if (originalSpeechGag) window.SpeechGetTotalGagLevel = originalSpeechGag;
       if (originalActivityPrerequisite) window.ActivityCheckPrerequisite = originalActivityPrerequisite;
-      if (originalInventoryAllow) window.InventoryAllow = originalInventoryAllow;
-      if (originalInventoryPrerequisiteMessage) window.InventoryPrerequisiteMessage = originalInventoryPrerequisiteMessage;
+      if (originalInventoryDisallow) window.InventoryDisallow = originalInventoryDisallow;
       if (originalGenderAllowed) window.CharacterAppearanceGenderAllowed = originalGenderAllowed;
       addonUnrestrictOriginals = null;
     }
