@@ -1001,10 +1001,50 @@
       const originalInventoryAllow = typeof window.InventoryAllow === "function" ? window.InventoryAllow : null;
       const originalInventoryDisallow = typeof window.InventoryDisallow === "function" ? window.InventoryDisallow : null;
       const originalGenderAllowed = typeof window.CharacterAppearanceGenderAllowed === "function" ? window.CharacterAppearanceGenderAllowed : null;
+      const equipDiagnosticOriginals = {};
+      // Capture the item-menu click path without changing its decisions. These
+      // logs will show whether the click handler reaches the actual wear APIs.
+      for (const name of ["DialogItemClick", "DialogInventoryClick", "InventoryWear", "InventoryWearCraft", "CharacterAppearanceSetItem"]) {
+        if (typeof window[name] === "function") equipDiagnosticOriginals[name] = window[name];
+      }
       addonUnrestrictOriginals = {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed
+        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
+        equipDiagnosticOriginals
       };
+      const diagnosticContext = () => addonUnrestrictEnabled &&
+        window.CurrentCharacter === window.Player;
+      const describeEquipArgs = args => args.map((value, index) => {
+        if (value == null || ["string", "number", "boolean"].includes(typeof value)) return value;
+        if (Array.isArray(value)) return { index, type: "Array", length: value.length };
+        return {
+          index,
+          type: value.constructor && value.constructor.name || typeof value,
+          Name: value.Name,
+          Group: value.Group,
+          Asset: value.Asset && value.Asset.Name,
+          AssetGroup: value.AssetGroup && value.AssetGroup.Name,
+          ID: value.ID
+        };
+      });
+      for (const [name, original] of Object.entries(equipDiagnosticOriginals)) {
+        window[name] = function (...args) {
+          const trace = diagnosticContext();
+          if (trace) console.log("[BC-Shit Unrestrict] " + name + " called", {
+            dialogMenuMode: window.DialogMenuMode,
+            args: describeEquipArgs(args),
+            rawArgs: args
+          });
+          try {
+            const result = original.apply(this, args);
+            if (trace) console.log("[BC-Shit Unrestrict] " + name + " returned", result);
+            return result;
+          } catch (error) {
+            if (trace) console.error("[BC-Shit Unrestrict] " + name + " threw", error);
+            throw error;
+          }
+        };
+      }
       player.CanTalk = () => true;
       player.CanWalk = () => true;
       player.CanInteract = () => true;
@@ -1029,7 +1069,14 @@
       // prerequisite bypass. This is scoped to the player's dialog item menu.
       if (originalInventoryAllow) {
         window.InventoryAllow = function (character, asset, ...args) {
-          if (window.CurrentCharacter === window.Player && window.DialogMenuMode === "items") return true;
+          if (window.CurrentCharacter === window.Player && window.DialogMenuMode === "items") {
+            console.log("[BC-Shit Unrestrict] InventoryAllow bypass", {
+              characterIsPlayer: character === window.Player,
+              asset: asset && { Name: asset.Name, Group: asset.Group },
+              extraArgs: args
+            });
+            return true;
+          }
           return originalInventoryAllow.call(this, character, asset, ...args);
         };
       }
@@ -1038,8 +1085,20 @@
       // checks only while equipping items on the player through the dialog menu.
       if (originalInventoryDisallow) {
         window.InventoryDisallow = function (character, asset, ...args) {
-          if (window.CurrentCharacter === window.Player && window.DialogMenuMode === "items") return null;
-          return originalInventoryDisallow.call(this, character, asset, ...args);
+          if (window.CurrentCharacter === window.Player && window.DialogMenuMode === "items") {
+            console.log("[BC-Shit Unrestrict] InventoryDisallow bypass", {
+              characterIsPlayer: character === window.Player,
+              characterName: character && character.Name,
+              asset: asset && { Name: asset.Name, Group: asset.Group },
+              extraArgs: args
+            });
+            return null;
+          }
+          const result = originalInventoryDisallow.call(this, character, asset, ...args);
+          if (window.CurrentCharacter === window.Player && window.DialogMenuMode === "items") {
+            console.log("[BC-Shit Unrestrict] InventoryDisallow original result", result);
+          }
+          return result;
         };
       }
       // Opposite-gender items are filtered while the dialog item list is built.
@@ -1053,7 +1112,8 @@
     } else if (addonUnrestrictOriginals) {
       const {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed
+        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
+        equipDiagnosticOriginals
       } = addonUnrestrictOriginals;
       for (const [name, method] of Object.entries(methods)) player[name] = method;
       if (originalSpeechGag) window.SpeechGetTotalGagLevel = originalSpeechGag;
@@ -1061,6 +1121,7 @@
       if (originalInventoryAllow) window.InventoryAllow = originalInventoryAllow;
       if (originalInventoryDisallow) window.InventoryDisallow = originalInventoryDisallow;
       if (originalGenderAllowed) window.CharacterAppearanceGenderAllowed = originalGenderAllowed;
+      for (const [name, original] of Object.entries(equipDiagnosticOriginals || {})) window[name] = original;
       addonUnrestrictOriginals = null;
     }
   };
