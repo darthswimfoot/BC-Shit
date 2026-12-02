@@ -1002,15 +1002,7 @@
       const originalInventoryDisallow = typeof window.InventoryDisallow === "function" ? window.InventoryDisallow : null;
       const originalDialogPrerequisite = typeof window.DialogPrerequisite === "function" ? window.DialogPrerequisite : null;
       const originalGenderAllowed = typeof window.CharacterAppearanceGenderAllowed === "function" ? window.CharacterAppearanceGenderAllowed : null;
-      // R134's dialog equip path starts a struggle sequence before InventoryWear.
-      // Enable the game's native bypass while Unrestrict is active so eligible
-      // self-equips complete automatically instead of leaving the player in
-      // the struggle screen. Preserve the exact prior property descriptor.
-      const restrictionSettings = player.RestrictionSettings;
-      const originalBypassStruggleDescriptor = restrictionSettings
-        ? Object.getOwnPropertyDescriptor(restrictionSettings, "BypassStruggle")
-        : null;
-      if (restrictionSettings) restrictionSettings.BypassStruggle = true;
+      const originalGroupIsBlocked = typeof window.InventoryGroupIsBlocked === "function" ? window.InventoryGroupIsBlocked : null;
       const equipTraceOriginals = {};
       const equipTraceNames = [
         "DialogItemClick", "DialogInventoryClick", "InventoryWear",
@@ -1031,8 +1023,7 @@
       addonUnrestrictOriginals = {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
         originalInventoryAllow, originalInventoryDisallow, originalDialogPrerequisite, originalGenderAllowed,
-        restrictionSettings, originalBypassStruggleDescriptor,
-        equipTraceOriginals, traceClickHandler
+        originalGroupIsBlocked, equipTraceOriginals, traceClickHandler
       };
       document.addEventListener("click", traceClickHandler, true);
       const traceEquipContext = () => traceClickActive && addonUnrestrictEnabled &&
@@ -1106,6 +1097,15 @@
           return originalInventoryDisallow.call(this, character, asset, ...args);
         };
       }
+      // Clothing and restraint assets can block other inventory groups before
+      // prerequisite checks or the struggle/equip sequence begins. Unrestrict
+      // bypasses those group blocks only for the player's own item menu.
+      if (originalGroupIsBlocked) {
+        window.InventoryGroupIsBlocked = function (character, ...args) {
+          if (character === player && window.CurrentCharacter === player && window.DialogMenuMode === "items") return false;
+          return originalGroupIsBlocked.call(this, character, ...args);
+        };
+      }
       // R134 routes asset-level dialog prerequisites through DialogPrerequisite().
       // Bypass them only while selecting items for the player; preserve the
       // original function and its this-binding everywhere else.
@@ -1127,8 +1127,7 @@
       const {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
         originalInventoryAllow, originalInventoryDisallow, originalDialogPrerequisite, originalGenderAllowed,
-        restrictionSettings, originalBypassStruggleDescriptor,
-        equipTraceOriginals, traceClickHandler
+        originalGroupIsBlocked, equipTraceOriginals, traceClickHandler
       } = addonUnrestrictOriginals;
       for (const [name, method] of Object.entries(methods)) player[name] = method;
       if (originalSpeechGag) window.SpeechGetTotalGagLevel = originalSpeechGag;
@@ -1137,13 +1136,7 @@
       if (originalInventoryDisallow) window.InventoryDisallow = originalInventoryDisallow;
       if (originalDialogPrerequisite) window.DialogPrerequisite = originalDialogPrerequisite;
       if (originalGenderAllowed) window.CharacterAppearanceGenderAllowed = originalGenderAllowed;
-      if (restrictionSettings) {
-        if (originalBypassStruggleDescriptor) {
-          Object.defineProperty(restrictionSettings, "BypassStruggle", originalBypassStruggleDescriptor);
-        } else {
-          delete restrictionSettings.BypassStruggle;
-        }
-      }
+      if (originalGroupIsBlocked) window.InventoryGroupIsBlocked = originalGroupIsBlocked;
       for (const [name, original] of Object.entries(equipTraceOriginals || {})) window[name] = original;
       if (traceClickHandler) document.removeEventListener("click", traceClickHandler, true);
       addonUnrestrictOriginals = null;
