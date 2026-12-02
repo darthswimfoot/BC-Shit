@@ -478,7 +478,15 @@
         const removing = nextAssetName == null;
         const changedAssetName = removing ? previousAssetName : nextAssetName;
         if (changedAssetName) {
-          synchronizePair(character, groupName, changedAssetName, removing);
+          // CharacterAppearanceSetItem is also called from inside InventoryWear.
+          // Pairing synchronously here re-enters InventoryWear before the outer
+          // wear operation has finished and before its CharacterRefresh runs.
+          // Defer the direct-appearance-editor path until the current update
+          // stack has completed; the InventoryWear wrapper below still handles
+          // ordinary inventory changes synchronously after their refresh.
+          queueMicrotask(() => {
+            synchronizePair(character, groupName, changedAssetName, removing);
+          });
         }
         return result;
       };
