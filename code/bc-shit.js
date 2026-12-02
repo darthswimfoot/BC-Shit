@@ -1014,9 +1014,17 @@
       addonUnrestrictOriginals = {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
         originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
-        equipTraceOriginals
+        equipTraceOriginals, traceClickHandler
       };
-      const traceEquipContext = () => addonUnrestrictEnabled &&
+      let traceClickActive = false;
+      const traceClickHandler = () => {
+        if (!addonUnrestrictEnabled || window.CurrentCharacter !== player ||
+            window.DialogMenuMode !== "items") return;
+        traceClickActive = true;
+        setTimeout(() => { traceClickActive = false; }, 0);
+      };
+      document.addEventListener("click", traceClickHandler, true);
+      const traceEquipContext = () => traceClickActive && addonUnrestrictEnabled &&
         window.CurrentCharacter === player && window.DialogMenuMode === "items";
       const describeTraceArgs = args => args.map((value, index) => {
         if (value == null || ["string", "number", "boolean"].includes(typeof value)) return value;
@@ -1074,14 +1082,7 @@
       // prerequisite bypass. This is scoped to the player's dialog item menu.
       if (originalInventoryAllow) {
         window.InventoryAllow = function (character, asset, ...args) {
-          if (window.CurrentCharacter === window.Player && window.DialogMenuMode === "items") {
-            console.log("[BC-Shit Unrestrict] InventoryAllow bypass", {
-              characterIsPlayer: character === window.Player,
-              asset: asset && { Name: asset.Name, Group: asset.Group },
-              extraArgs: args
-            });
-            return true;
-          }
+          if (window.CurrentCharacter === window.Player && window.DialogMenuMode === "items") return true;
           return originalInventoryAllow.call(this, character, asset, ...args);
         };
       }
@@ -1090,20 +1091,8 @@
       // checks only while equipping items on the player through the dialog menu.
       if (originalInventoryDisallow) {
         window.InventoryDisallow = function (character, asset, ...args) {
-          if (window.CurrentCharacter === window.Player && window.DialogMenuMode === "items") {
-            console.log("[BC-Shit Unrestrict] InventoryDisallow bypass", {
-              characterIsPlayer: character === window.Player,
-              characterName: character && character.Name,
-              asset: asset && { Name: asset.Name, Group: asset.Group },
-              extraArgs: args
-            });
-            return null;
-          }
-          const result = originalInventoryDisallow.call(this, character, asset, ...args);
-          if (window.CurrentCharacter === window.Player && window.DialogMenuMode === "items") {
-            console.log("[BC-Shit Unrestrict] InventoryDisallow original result", result);
-          }
-          return result;
+          if (window.CurrentCharacter === window.Player && window.DialogMenuMode === "items") return null;
+          return originalInventoryDisallow.call(this, character, asset, ...args);
         };
       }
       // Opposite-gender items are filtered while the dialog item list is built.
@@ -1118,7 +1107,7 @@
       const {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
         originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
-        equipTraceOriginals
+        equipTraceOriginals, traceClickHandler
       } = addonUnrestrictOriginals;
       for (const [name, method] of Object.entries(methods)) player[name] = method;
       if (originalSpeechGag) window.SpeechGetTotalGagLevel = originalSpeechGag;
@@ -1127,6 +1116,7 @@
       if (originalInventoryDisallow) window.InventoryDisallow = originalInventoryDisallow;
       if (originalGenderAllowed) window.CharacterAppearanceGenderAllowed = originalGenderAllowed;
       for (const [name, original] of Object.entries(equipTraceOriginals || {})) window[name] = original;
+      if (traceClickHandler) document.removeEventListener("click", traceClickHandler, true);
       addonUnrestrictOriginals = null;
     }
   };
