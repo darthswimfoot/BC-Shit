@@ -1186,6 +1186,58 @@
           return originalGenderAllowed.call(this, asset, ...args);
         };
       }
+
+      // Unrestrict means the player's selected wearable item wins over every
+      // equip restriction. Skip DialogItemClick's validation and struggle
+      // minigame entirely, then use the game's own successful completion path
+      // so removal, crafting, appearance refresh, and dialog updates stay native.
+      const tracedDialogItemClick = window.DialogItemClick;
+      if (typeof tracedDialogItemClick === "function" &&
+          typeof window.DialogStruggleStop === "function") {
+        window.DialogItemClick = function (...args) {
+          const clickedItem = args[0];
+          const target = args.find(value => value === player) ||
+            args.find(value => value && typeof value.ID === "number" && Array.isArray(value.Inventory)) ||
+            (typeof window.CharacterGetCurrent === "function" ? window.CharacterGetCurrent() : null);
+          const groupName = clickedItem?.Asset?.Group?.Name;
+          const focusGroupName = target?.FocusGroup?.Name;
+          const currentItem = target && focusGroupName &&
+            typeof window.InventoryGet === "function"
+            ? window.InventoryGet(target, focusGroupName) : null;
+          const forceEquip = addonUnrestrictEnabled &&
+            target === player &&
+            window.CurrentCharacter === player &&
+            window.DialogMenuMode === "items" &&
+            !!clickedItem?.Asset?.Wear &&
+            !!groupName &&
+            groupName === focusGroupName &&
+            !clickedItem.Worn &&
+            (!currentItem || currentItem.Asset?.Name !== clickedItem.Asset.Name);
+
+          if (!forceEquip) return tracedDialogItemClick.apply(this, args);
+
+          // DialogStruggleStop's success branch is the native equip commit:
+          // it removes the current group item and wears NextItem without
+          // re-running DialogItemClick's restriction checks.
+          window.DialogStruggleAction = currentItem ? "ActionSwap" : "ActionUse";
+          const completion = {
+            Progress: 100,
+            PrevItem: currentItem,
+            NextItem: clickedItem,
+            Skill: 0,
+            Attempts: 0,
+            Interrupted: false,
+            Auto: true
+          };
+          console.info("[BC-Shit Unrestrict] forcing wearable equip", {
+            character: target.Name,
+            item: clickedItem.Asset.Name,
+            group: groupName,
+            replacing: currentItem?.Asset?.Name || null
+          });
+          return window.DialogStruggleStop(target, "Strength", completion);
+        };
+      }
     } else if (addonUnrestrictOriginals) {
       const {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
