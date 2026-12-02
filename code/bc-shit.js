@@ -1624,8 +1624,10 @@
           addonMenuButton.width, addonMenuButton.height,
           "Addon Settings", "White"
         );
-        addonUpdateMoneyEditorPosition();
       }
+      // Also run for non-player selections so a previously visible money
+      // hit-target is hidden immediately when the Information Sheet changes.
+      addonUpdateMoneyEditorPosition();
       return result;
     };
     window.InformationSheetClick = function (...args) {
@@ -1726,6 +1728,9 @@
     let addonMoneyEditInput = null;
     const addonGetMainCanvas = () => window.MainCanvas?.canvas || document.getElementById("MainCanvas");
     const addonIsPlayerInformationSheetVisible = () => {
+      // The transparent money hit-target must only exist on the player's
+      // actual Information Sheet screen, not merely while its DOM is mounted.
+      if (window.CurrentScreen !== "InformationSheet" || window.ScreenIsLoading) return false;
       if (window.InformationSheetSelection?.ID !== 0) return false;
       const screen = document.querySelector("#information-sheet-screen");
       if (!screen || !screen.isConnected || screen.getClientRects().length === 0) return false;
@@ -1844,6 +1849,28 @@
       document.body.appendChild(addonMoneyEditButton);
     };
     addonEnsureMoneyEditButton();
+
+    // CommonSetScreen is the game's central screen-transition function.
+    // Recheck the editor after each completed transition so its transparent
+    // hit-target cannot remain over the money coordinates on unrelated screens.
+    const originalCommonSetScreen = typeof window.CommonSetScreen === "function"
+      ? window.CommonSetScreen
+      : null;
+    if (originalCommonSetScreen) {
+      window.CommonSetScreen = async function (...args) {
+        try {
+          return await originalCommonSetScreen.apply(this, args);
+        } finally {
+          addonUpdateMoneyEditorPosition();
+        }
+      };
+      restores.push(() => {
+        if (window.CommonSetScreen !== originalCommonSetScreen) {
+          window.CommonSetScreen = originalCommonSetScreen;
+        }
+      });
+    }
+
     restores.push(() => {
       addonMoneyEditButton?.remove();
       addonMoneyEditInput?.remove();
