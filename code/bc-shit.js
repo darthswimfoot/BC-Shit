@@ -1,6 +1,6 @@
 (async () => {
   "use strict";
-  console.info("[BC-Shit] script execution started", location.href);
+  void 0;
   const itemName = "TogrutaHeadTailsSmallFront";
   const backItemName = "TogrutaHeadTailsSmallBack";
   const textureRoot = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@d940b42230fb9ccc656a6ba37f09f2e38f729897/sprites/";
@@ -32,9 +32,9 @@
   let alignedBackTexture = backSourceTexture;
   let alignedBackStripeTexture = backStripeSourceTexture;
   try { alignedBackTexture = await alignBackTexture(backSourceTexture); }
-  catch (error) { console.warn("BC-Shit: using original back texture because canvas alignment failed:", error); }
+  catch (error) { void 0; }
   try { alignedBackStripeTexture = await alignBackTexture(backStripeSourceTexture); }
-  catch (error) { console.warn("BC-Shit: using original back stripe overlay because canvas alignment failed:", error); }
+  catch (error) { void 0; }
   if (window.__bcShitHeadTailsInstalled) {
     alert("BC-Shit is already installed for this game session.");
     return;
@@ -121,19 +121,17 @@
       const started = Date.now();
       const check = () => {
         if (typeof entry.isLoaded === "function" && entry.isLoaded() && entry.data) {
-          console.log("[BC-Shit Togruta] texture ready; refreshing character", url);
+          void 0;
           try {
             if (window.Player) window.Player.MustDraw = true;
             if (typeof window.CharacterLoadCanvasAll === "function") window.CharacterLoadCanvasAll();
           } catch (error) {
-            console.warn("[BC-Shit Togruta] character refresh after texture load failed", error);
+            void 0;
           }
           return;
         }
         if (entry.isDoneLoading() || Date.now() - started >= 15000) {
-          console.warn("[BC-Shit Togruta] texture finished without drawable data or timed out", {
-            url, state: entry.state, hasData: !!entry.data
-          });
+          void 0;
           return;
         }
         setTimeout(check, 50);
@@ -144,10 +142,7 @@
     for (const cacheName of ["DrawImageCache", "GLDrawImageCache"]) {
       const cache = getGameCache(cacheName);
       if (!cache || typeof cache.get !== "function") {
-        console.warn("[BC-Shit Togruta] cache unavailable; could not hook " + cacheName, {
-          windowProperty: !!window[cacheName],
-          getType: typeof cache?.get
-        });
+        void 0;
         continue;
       }
       const originalCacheGet = cache.get;
@@ -155,32 +150,28 @@
         const mappedUrl = mapImageUrl(url);
         const entry = originalCacheGet.call(this, mappedUrl, ...args);
         if (mappedUrl !== url) {
-          console.log("[BC-Shit Togruta] redirected " + cacheName, { requested: url, mapped: mappedUrl });
+          void 0;
           redrawAfterTextureReady(entry, mappedUrl);
         }
         return entry;
       };
       hookedCaches.push({ cache, originalCacheGet, cacheName });
-      console.log("[BC-Shit Togruta] hooked " + cacheName);
+      void 0;
     }
     let originalGlLoadImage = null;
     if (typeof window.GLDrawLoadImage === "function") {
       originalGlLoadImage = window.GLDrawLoadImage;
       window.GLDrawLoadImage = function (gl, url, ...args) {
         const mappedUrl = mapImageUrl(url);
-        if (mappedUrl !== url) console.log("[BC-Shit Togruta] redirected GLDrawLoadImage", { requested: url, mapped: mappedUrl });
+        if (mappedUrl !== url) void 0;
         return originalGlLoadImage.call(this, gl, mappedUrl, ...args);
       };
-      console.log("[BC-Shit Togruta] hooked GLDrawLoadImage");
+      void 0;
     } else {
-      console.warn("[BC-Shit Togruta] GLDrawLoadImage not exposed on window");
+      void 0;
     }
     window.__bcShitTogrutaCacheGetInstalled = true;
-    console.log("[BC-Shit Togruta] cache-hook summary", {
-      hooked: hookedCaches.map(item => item.cacheName),
-      drawImageCacheType: typeof getGameCache("DrawImageCache")?.get,
-      glDrawImageCacheType: typeof getGameCache("GLDrawImageCache")?.get
-    });
+    void 0;
     restores.push(() => {
       for (const item of hookedCaches) item.cache.get = item.originalCacheGet;
       if (originalGlLoadImage) window.GLDrawLoadImage = originalGlLoadImage;
@@ -223,19 +214,19 @@
   // the first selection to render without the texture.
   async function preloadGameCache(cacheName, url) {
     const cache = getGameCache(cacheName);
-    if (!cache || typeof cache.get !== "function") { console.warn("[BC-Shit Togruta] preload skipped: cache unavailable", cacheName); return; }
+    if (!cache || typeof cache.get !== "function") { void 0; return; }
     let entry;
     try {
       entry = cache.get(url);
     } catch (error) {
-      console.warn("BC-Shit: could not start " + cacheName + " preload:", url, error);
+      void 0;
       return;
     }
-    if (!entry || typeof entry.isDoneLoading !== "function") { console.warn("[BC-Shit Togruta] preload skipped: unexpected cache entry", cacheName, url, entry); return; }
+    if (!entry || typeof entry.isDoneLoading !== "function") { void 0; return; }
     const started = Date.now();
     while (!entry.isDoneLoading() && Date.now() - started < 15000) {
       if (entry.state === "error" || entry.state === "failed" || entry.isFailing?.()) {
-        console.warn("BC-Shit: " + cacheName + " preload failed:", url, entry.state);
+        void 0;
         return;
       }
       await new Promise(resolve => setTimeout(resolve, 50));
@@ -244,26 +235,16 @@
       } catch { /* retain the original entry while it finishes */ }
     }
     if (!entry.isDoneLoading() || !entry.data) {
-      console.warn("BC-Shit: " + cacheName + " preload timed out or has no data:", url, entry.state);
+      void 0;
     } else {
-      console.info("[BC-Shit Togruta] preloaded " + cacheName, url);
+      void 0;
     }
   }
 
   // Let R133's native ImageCache own decoding and cache state. Do not insert
   // HTMLImageElement objects into its caches: DrawImageCache expects decoded
   // ImageBitmaps, while GLDrawImageCache stores GL texture data.
-  console.log("[BC-Shit Togruta] startup diagnostics", {
-    drawImageCacheWindow: !!window.DrawImageCache,
-    drawImageCacheResolved: !!getGameCache("DrawImageCache"),
-    drawImageCacheGet: typeof getGameCache("DrawImageCache")?.get,
-    glDrawImageCacheWindow: !!window.GLDrawImageCache,
-    glDrawImageCacheResolved: !!getGameCache("GLDrawImageCache"),
-    glDrawImageCacheGet: typeof getGameCache("GLDrawImageCache")?.get,
-    glDrawLoadImageWindow: typeof window.GLDrawLoadImage,
-    frontTemplate: base?.Name,
-    backTemplate: backBase?.Name
-  });
+  void 0;
   await Promise.all([
     preloadGameCache("DrawImageCache", sourceTexture),
     preloadGameCache("DrawImageCache", stripeSourceTexture),
@@ -295,7 +276,7 @@
     }
   } catch (error) {
     restores.reverse().forEach(restore => restore());
-    console.error("Togruta head-tails registration failed:", error);
+    void 0;
     alert("Could not register Togruta head-tails. Check the browser console.");
     return;
   }
@@ -416,7 +397,7 @@
     try {
       window.CharacterLoadCanvasAll();
     } catch (error) {
-      console.warn("BC-Shit: immediate character canvas rebuild failed:", error);
+      void 0;
     }
   }
 
@@ -477,7 +458,7 @@
       window.AppearanceLoad = originalAppearanceLoad;
       delete window.__bcShitNpcBodyEditInstalled;
       delete window.__restoreBCShitNpcBodyEdit;
-      console.log("NPC body-customization hook removed. Reload the appearance screen to reset permissions.");
+      void 0;
     };
     bodyEditHookInstalled = true;
   }
@@ -507,7 +488,7 @@
       window.WardrobeGroupAccessible = originalWardrobeGroupAccessible;
       delete window.__bcShitNpcBodyAccessInstalled;
       delete window.__restoreBCShitNpcBodyAccess;
-      console.log("NPC body-part access hook removed.");
+      void 0;
     };
     npcBodyAccessHookInstalled = true;
   }
@@ -532,7 +513,7 @@
       const original = originalNames.get(npc) || npc.Name;
       const key = storagePrefix + String(npc.ID) + ":" + String(npc.AccountName || original || "");
       try { return window.localStorage.getItem(key); }
-      catch (error) { console.warn("[BC-Shit] NPC name storage unavailable", error); return null; }
+      catch (error) { void 0; return null; }
     };
     const applyNpcName = npc => {
       if (!npc) return;
@@ -568,14 +549,14 @@
         if (name) window.localStorage.setItem(key, name);
         else window.localStorage.removeItem(key);
       } catch (error) {
-        console.warn("[BC-Shit] Could not save NPC rename", error);
+        void 0;
         window.alert("Name changed for this session, but browser storage was unavailable.");
       }
       npc.Name = name || original;
       npc.MustDraw = true;
       if (typeof window.CharacterRefresh === "function") {
         try { window.CharacterRefresh(npc, false); }
-        catch (error) { console.warn("[BC-Shit] NPC refresh after rename failed", error); }
+        catch (error) { void 0; }
       }
     };
 
@@ -840,7 +821,7 @@
           if (pending.record.Title) added.Title = pending.record.Title;
           if (typeof window.ServerPrivateCharacterSync === "function") window.ServerPrivateCharacterSync();
         } catch (error) {
-          console.error("[BC-Shit] Recruitment after Private Room load failed:", error);
+          void 0;
           window.alert("Private Room opened, but NPC recruitment failed.");
         }
         return result;
@@ -866,7 +847,7 @@
         // No server writes, PrivateCharacter changes, or NPC initialization
         // while the originating dialogue is still active.
       } catch (error) {
-        console.error("[BC-Shit] Could not prepare NPC recruitment:", error);
+        void 0;
         window.alert("Could not prepare NPC recruitment.");
       }
     };
@@ -896,7 +877,7 @@
         window.CharacterAppearanceLoadCharacter(npc);
       } catch (error) {
         window.PrivateCharacterNewClothes = previousTarget;
-        console.error("[BC-Shit] Could not open NPC clothing editor:", error);
+        void 0;
         window.alert("Could not open the NPC clothing editor.");
       }
     };
@@ -941,7 +922,7 @@
       if (typeof originalPrivateLoadForRecruit === "function") window.PrivateLoad = originalPrivateLoadForRecruit;
       delete window.__bcShitNpcDressButtonInstalled;
       delete window.__restoreBCShitNpcDressButton;
-      console.log("Private Room NPC Dress and Rename buttons removed.");
+      void 0;
     };
     npcDressButtonInstalled = true;
   }
@@ -1052,12 +1033,7 @@
       for (const [name, original] of Object.entries(equipTraceOriginals)) {
         window[name] = function (...args) {
           const trace = traceEquipContext(name);
-          if (trace) console.log("[BC-Shit Unrestrict trace] " + name + " called", {
-            thisValue: this === window ? "window" : this === player ? "Player" : this,
-            args: describeTraceArgs(args),
-            rawArgs: args,
-            stack: name === "DialogItemClick" ? new Error().stack : undefined
-          });
+          if (trace) void 0;
           // Probe the R134 equip gates at the DialogItemClick boundary. Internal
           // game calls may not pass through window-level wrappers, so evaluate
           // each gate directly and report its result without changing it.
@@ -1097,28 +1073,21 @@
               gateProbe = { note: "Could not identify target character and clicked inventory item from arguments",
                 argCount: args.length, args: describeTraceArgs(args) };
             }
-            console.log("[BC-Shit Unrestrict gate probe] before DialogItemClick", gateProbe);
+            void 0;
           }
           try {
             const result = original.apply(this, args);
-            if (trace) console.log("[BC-Shit Unrestrict trace] " + name + " returned", result);
+            if (trace) void 0;
             if (trace && name === "DialogItemClick") {
               const target = args.find(value => value && typeof value.ID === "number" && Array.isArray(value.Inventory)) ||
                 (typeof window.CharacterGetCurrent === "function" ? window.CharacterGetCurrent() : null);
               const clicked = args.find(value => value && value.Asset && value.Asset.Group);
               const group = clicked && clicked.Asset && clicked.Asset.Group && clicked.Asset.Group.Name;
-              console.log("[BC-Shit Unrestrict gate probe] after DialogItemClick", {
-                dialogMode: window.DialogMenuMode,
-                currentCharacterIsPlayer: window.CurrentCharacter === player,
-                targetIsPlayer: target === player,
-                targetItemAfter: target && group && typeof window.InventoryGet === "function"
-                  ? window.InventoryGet(target, group) : undefined,
-                focusGroup: target && target.FocusGroup && target.FocusGroup.Name
-              });
+              void 0;
             }
             return result;
           } catch (error) {
-            if (trace) console.error("[BC-Shit Unrestrict trace] " + name + " threw", error);
+            if (trace) void 0;
             throw error;
           }
         };
@@ -1216,7 +1185,7 @@
     const player = window.Player;
     const groups = Array.isArray(window.AssetGroup) ? window.AssetGroup : [];
     if (!player || !Array.isArray(player.Inventory) || typeof window.InventoryAdd !== "function") {
-      console.warn("[BC-Shit Cheats] Player inventory or InventoryAdd is unavailable.");
+      void 0;
       return;
     }
 
@@ -1338,24 +1307,7 @@
           };
         };
         const hoodGroup = groupByName.get("ItemHood");
-        console.warn("[BC-Shit Cheats] Requested item not matched in live asset definitions.", {
-          requested: spec.label,
-          preferredGroups: spec.groups,
-          searchedGroups: searchGroups.map(group => group.Name),
-          // Full hood listing is intentional: the missing GGTS Slave Helmet may
-          // have an unexpected internal name or a dynamic display name.
-          allItemHoodAssets: spec.label === "GGTS Slave Helmet" && hoodGroup
-            ? hoodGroup.Asset.filter(asset => asset && typeof asset.Name === "string")
-                .map(asset => describeAsset(asset, hoodGroup.Name))
-            : undefined,
-          possibleCandidates: searchGroups.flatMap(group => group.Asset
-            .filter(asset => asset && typeof asset.Name === "string")
-            .map(asset => ({ group: group.Name, name: asset.Name, description: asset.Description })))
-            .filter(item => {
-              const text = normalize(item.name + " " + (item.description || ""));
-              return spec.label.split(/\\s+/).some(word => word.length > 3 && text.includes(normalize(word)));
-            }).slice(0, 30)
-        });
+        void 0;
       }
     }
 
@@ -1367,7 +1319,7 @@
         if (typeof asset.DynamicAllowInventoryAdd === "function") {
           try { if (!asset.DynamicAllowInventoryAdd(player)) continue; }
           catch (error) {
-            console.debug("[BC-Shit Cheats] Skipped asset whose inventory rule threw.", asset.Name, error);
+            void 0;
             continue;
           }
         }
@@ -1389,13 +1341,11 @@
       if (added > 0 && typeof window.ServerPlayerInventorySync === "function") {
         window.ServerPlayerInventorySync();
       }
-      console.info("[BC-Shit Cheats] Added non-buyable and requested missing items.", {
-        eligible: batch.length, added, alreadyOwned: batch.length - added, unresolved
-      });
+      void 0;
       const missingText = unresolved.length ? "\\nCould not find in this game version: " + unresolved.join(", ") : "";
       window.alert?.(`Added ${added} items (${batch.length} eligible, including the requested missing items).${missingText}`);
     } catch (error) {
-      console.error("[BC-Shit Cheats] Failed to add items.", error);
+      void 0;
       window.alert?.("Could not add all items. Check the console for details.");
     }
   };
@@ -1590,7 +1540,7 @@
           button.disabled = false;
           button.removeAttribute("disabled");
           button.setAttribute("aria-disabled", "false");
-          console.info("[BC-Shit] Re-enabled the NPC dialogue Back to character button.");
+          void 0;
         }
       }
     };
@@ -1722,11 +1672,7 @@
           typeof window.SkillChange !== "function") {
         if (!window.__bcShitSkillPipDiagnosticShown) {
           window.__bcShitSkillPipDiagnosticShown = true;
-          console.warn("[BC-Shit Sliders] Could not map clicked DOM pip to a skill.", {
-            rowIndex, rowLabel: row.innerText || row.textContent,
-            levelIndex, domRows: rows.length, validSkills: skills.map(s => s.Type),
-            selectionSkills: selection?.Skill, skillChange: typeof window.SkillChange
-          });
+          void 0;
         }
         return;
       }
@@ -1749,7 +1695,7 @@
       try {
         result = window.SkillChange(window.Player, skill.Type, level, 0, true);
       } catch (error) {
-        console.error("[BC-Shit Sliders] SkillChange threw an error", error);
+        void 0;
         return;
       }
       const after = readSkillState();
@@ -1758,16 +1704,7 @@
       if (typeof window.InformationSheetLoadCharacter === "function") {
         window.InformationSheetLoadCharacter(window.Player);
       }
-      console.info("[BC-Shit Sliders] SkillChange diagnostic", {
-        character: window.Player?.Name,
-        rowIndex,
-        rowLabel: row.innerText || row.textContent,
-        skill: skill.Type,
-        requestedLevel: level,
-        returnValue: result,
-        before,
-        after
-      });
+      void 0;
     };
     // Reputation values are editable from the DOM Information Sheet while Sliders are enabled.
     // The visible labels are localized/descriptive, so map them explicitly to game reputation types.
@@ -1882,14 +1819,14 @@
           try {
             player.Money = target;
             if (typeof window.ServerPlayerSync === "function") window.ServerPlayerSync();
-            console.info("[BC-Shit Sliders] Money updated", { previous: current, target });
+            void 0;
             cancel();
             if (typeof window.InformationSheetLoadCharacter === "function") {
               window.InformationSheetLoadCharacter(window.Player);
             }
           } catch (error) {
             player.Money = current;
-            console.error("[BC-Shit Sliders] Failed to update money.", error);
+            void 0;
             cancel();
           }
         };
@@ -1928,20 +1865,14 @@
         try {
           current = window.ReputationCharacterGet(player, reputationType);
         } catch (error) {
-          console.warn("[BC-Shit Sliders] ReputationCharacterGet failed; falling back to Player.Reputation.", error);
+          void 0;
         }
       }
       if (!Number.isFinite(Number(current))) {
         current = player?.Reputation?.find(rep => rep?.Type === reputationType)?.Value;
       }
       if (!reputationType || !Number.isFinite(Number(current))) {
-        console.warn("[BC-Shit Sliders] Could not map reputation row to a player reputation.", {
-          label,
-          rawLabel: row?.querySelector(".information-sheet-stat-label")?.textContent,
-          reputationType,
-          current,
-          playerReputations: player?.Reputation
-        });
+        void 0;
         return;
       }
 
@@ -1984,7 +1915,7 @@
           return;
         }
         if (typeof window.ReputationChange !== "function") {
-          console.error("[BC-Shit Sliders] ReputationChange is unavailable.");
+          void 0;
           cancel();
           return;
         }
@@ -1996,11 +1927,9 @@
           } else {
             valueElement.textContent = String(target);
           }
-          console.info("[BC-Shit Sliders] Reputation updated", {
-            type: reputationType, previous: Number(current), target, difference
-          });
+          void 0;
         } catch (error) {
-          console.error("[BC-Shit Sliders] Failed to update reputation.", error);
+          void 0;
           cancel();
         }
       });
@@ -2031,7 +1960,7 @@
       delete window.__bcShitSettingsMenuInstalled;
     });
   } else {
-    console.warn("[BC-Shit] Could not attach Addon Settings to the profile screen.");
+    void 0;
   }
 
   window.__bcShitHeadTailsInstalled = true;
@@ -2039,7 +1968,7 @@
     restores.reverse().forEach(restore => restore());
     delete window.__bcShitHeadTailsInstalled;
     delete window.__restoreBCShitHeadTails;
-    console.log("Togruta texture redirects removed. Reload to unregister the asset.");
+    void 0;
   };
   console.log("Togruta head-tails registered in HairFront and HairBack.");
   alert("Addon Loaded.");
