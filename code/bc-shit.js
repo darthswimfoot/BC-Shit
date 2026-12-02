@@ -1000,6 +1000,7 @@
       const originalActivityPrerequisite = typeof window.ActivityCheckPrerequisite === "function" ? window.ActivityCheckPrerequisite : null;
       const originalInventoryAllow = typeof window.InventoryAllow === "function" ? window.InventoryAllow : null;
       const originalInventoryDisallow = typeof window.InventoryDisallow === "function" ? window.InventoryDisallow : null;
+      const originalDialogPrerequisite = typeof window.DialogPrerequisite === "function" ? window.DialogPrerequisite : null;
       const originalGenderAllowed = typeof window.CharacterAppearanceGenderAllowed === "function" ? window.CharacterAppearanceGenderAllowed : null;
       const equipTraceOriginals = {};
       const equipTraceNames = [
@@ -1020,7 +1021,7 @@
       };
       addonUnrestrictOriginals = {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
+        originalInventoryAllow, originalInventoryDisallow, originalDialogPrerequisite, originalGenderAllowed,
         equipTraceOriginals, traceClickHandler
       };
       document.addEventListener("click", traceClickHandler, true);
@@ -1095,6 +1096,15 @@
           return originalInventoryDisallow.call(this, character, asset, ...args);
         };
       }
+      // R134 routes asset-level dialog prerequisites through DialogPrerequisite().
+      // Bypass them only while selecting items for the player; preserve the
+      // original function and its this-binding everywhere else.
+      if (originalDialogPrerequisite) {
+        window.DialogPrerequisite = function (...args) {
+          if (window.CurrentCharacter === player && window.DialogMenuMode === "items") return true;
+          return originalDialogPrerequisite.apply(this, args);
+        };
+      }
       // Opposite-gender items are filtered while the dialog item list is built.
       // Scope this bypass to the player's item menu; leave the wardrobe unchanged.
       if (originalGenderAllowed) {
@@ -1106,7 +1116,7 @@
     } else if (addonUnrestrictOriginals) {
       const {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
+        originalInventoryAllow, originalInventoryDisallow, originalDialogPrerequisite, originalGenderAllowed,
         equipTraceOriginals, traceClickHandler
       } = addonUnrestrictOriginals;
       for (const [name, method] of Object.entries(methods)) player[name] = method;
@@ -1114,6 +1124,7 @@
       if (originalActivityPrerequisite) window.ActivityCheckPrerequisite = originalActivityPrerequisite;
       if (originalInventoryAllow) window.InventoryAllow = originalInventoryAllow;
       if (originalInventoryDisallow) window.InventoryDisallow = originalInventoryDisallow;
+      if (originalDialogPrerequisite) window.DialogPrerequisite = originalDialogPrerequisite;
       if (originalGenderAllowed) window.CharacterAppearanceGenderAllowed = originalGenderAllowed;
       for (const [name, original] of Object.entries(equipTraceOriginals || {})) window[name] = original;
       if (traceClickHandler) document.removeEventListener("click", traceClickHandler, true);
