@@ -712,6 +712,30 @@
     });
   }
 
+  // Treat the Togruta front and back pieces as one visual unit. If a worn
+  // restraint hides either hair group, hide the matching Togruta piece too.
+  // Other hair assets retain the game's normal visibility behavior.
+  if (typeof window.CharacterAppearanceVisible === "function" &&
+      !window.__bcShitTogrutaVisibilityInstalled) {
+    const originalCharacterAppearanceVisible = window.CharacterAppearanceVisible;
+    window.CharacterAppearanceVisible = function (character, assetName, groupName, recursive = true) {
+      const isTogrutaFront = groupName === "HairFront" && assetName === itemName;
+      const isTogrutaBack = groupName === "HairBack" && assetName === backItemName;
+      if (!isTogrutaFront && !isTogrutaBack) {
+        return originalCharacterAppearanceVisible.call(this, character, assetName, groupName, recursive);
+      }
+      if (!originalCharacterAppearanceVisible.call(this, character, assetName, groupName, recursive)) {
+        return false;
+      }
+      const pairedAssetName = isTogrutaFront ? backItemName : itemName;
+      const pairedGroupName = isTogrutaFront ? "HairBack" : "HairFront";
+      return originalCharacterAppearanceVisible.call(
+        this, character, pairedAssetName, pairedGroupName, recursive
+      );
+    };
+    window.__bcShitTogrutaVisibilityInstalled = true;
+  }
+
   // Rebuild existing character canvases after the assets and texture redirects
   // are registered. Newly added assets do not necessarily invalidate a canvas
   // that was already built before the custom texture became available.
