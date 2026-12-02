@@ -1147,7 +1147,10 @@
       // prerequisite bypass. This is scoped to the player's dialog item menu.
       if (originalInventoryAllow) {
         window.InventoryAllow = function (character, asset, ...args) {
-          if (window.CurrentCharacter === window.Player && window.DialogMenuMode === "items") return true;
+          // The struggle minigame revalidates the pending item after DialogItemClick
+          // has already switched the menu from "items" to "struggle".
+          if (character === player && window.CurrentCharacter === player &&
+              (window.DialogMenuMode === "items" || window.DialogMenuMode === "struggle")) return true;
           return originalInventoryAllow.call(this, character, asset, ...args);
         };
       }
@@ -1165,7 +1168,10 @@
       // bypasses those group blocks only for the player's own item menu.
       if (originalGroupIsBlocked) {
         window.InventoryGroupIsBlocked = function (character, ...args) {
-          if (character === player && window.CurrentCharacter === player && window.DialogMenuMode === "items") return false;
+          // StruggleMinigameWasInterrupted() checks group blocks again after the
+          // dialog has entered "struggle" mode; keep Unrestrict active for that check.
+          if (character === player && window.CurrentCharacter === player &&
+              (window.DialogMenuMode === "items" || window.DialogMenuMode === "struggle")) return false;
           return originalGroupIsBlocked.call(this, character, ...args);
         };
       }
