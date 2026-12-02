@@ -1005,7 +1005,8 @@
       const originalGroupIsBlocked = typeof window.InventoryGroupIsBlocked === "function" ? window.InventoryGroupIsBlocked : null;
       const equipTraceOriginals = {};
       const equipTraceNames = [
-        "DialogItemClick", "DialogInventoryClick", "InventoryWear",
+        "DialogItemClick", "DialogInventoryClick", "DialogStruggleStart", "DialogStruggleStop",
+        "StruggleMinigameStart", "StruggleMinigameStop", "InventoryWear",
         "InventoryWearCraft", "CharacterAppearanceSetItem",
         "InventoryBlockedOrLimited", "InventoryIsPermissionBlocked",
         "InventoryCheckLimitedPermission", "InventoryGroupIsAvailable"
@@ -1018,7 +1019,9 @@
         if (!addonUnrestrictEnabled || window.CurrentCharacter !== player ||
             window.DialogMenuMode !== "items") return;
         traceClickActive = true;
-        setTimeout(() => { traceClickActive = false; }, 0);
+        // Keep the trace alive through the asynchronous struggle/minigame
+        // completion path, not just the initial click handler.
+        setTimeout(() => { traceClickActive = false; }, 12000);
       };
       addonUnrestrictOriginals = {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
@@ -1026,8 +1029,12 @@
         originalGroupIsBlocked, equipTraceOriginals, traceClickHandler
       };
       document.addEventListener("click", traceClickHandler, true);
-      const traceEquipContext = () => traceClickActive && addonUnrestrictEnabled &&
-        window.CurrentCharacter === player && window.DialogMenuMode === "items";
+      const traceEquipContext = name => traceClickActive && addonUnrestrictEnabled &&
+        window.CurrentCharacter === player &&
+        (window.DialogMenuMode === "items" || window.DialogMenuMode === "struggle" ||
+          ["DialogStruggleStart", "DialogStruggleStop", "StruggleMinigameStart",
+            "StruggleMinigameStop", "InventoryWear", "InventoryWearCraft",
+            "CharacterAppearanceSetItem"].includes(name));
       const describeTraceArgs = args => args.map((value, index) => {
         if (value == null || ["string", "number", "boolean"].includes(typeof value)) return value;
         if (Array.isArray(value)) return { index, type: "Array", length: value.length };
@@ -1044,7 +1051,7 @@
       });
       for (const [name, original] of Object.entries(equipTraceOriginals)) {
         window[name] = function (...args) {
-          const trace = traceEquipContext();
+          const trace = traceEquipContext(name);
           if (trace) console.log("[BC-Shit Unrestrict trace] " + name + " called", {
             thisValue: this === window ? "window" : this === player ? "Player" : this,
             args: describeTraceArgs(args),
