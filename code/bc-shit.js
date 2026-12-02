@@ -621,11 +621,14 @@
         const previousFrontItem = groupName === "HairFront"
           ? character.Appearance?.find(entry => entry?.Asset?.Group?.Name === "HairFront")
           : null;
-        const previousHairFrontColor = previousFrontItem && previousAssetName !== itemName
-          ? cloneTogrutaColor(Array.isArray(previousFrontItem.Color)
-            ? previousFrontItem.Color[0]
-            : previousFrontItem.Color)
-          : undefined;
+        const previousHairFrontColor = groupName === "HairFront" &&
+          (typeof args[0] === "string" || Array.isArray(args[0]))
+          ? cloneTogrutaColor(Array.isArray(args[0]) ? args[0][0] : args[0])
+          : previousFrontItem && previousAssetName !== itemName
+            ? cloneTogrutaColor(Array.isArray(previousFrontItem.Color)
+              ? previousFrontItem.Color[0]
+              : previousFrontItem.Color)
+            : undefined;
         pairingCharacters.add(character);
         let result;
         try {
@@ -661,12 +664,15 @@
       const previousFrontItem = groupName === "HairFront"
         ? character.Appearance?.find(entry => entry?.Asset?.Group?.Name === "HairFront")
         : null;
-      const previousHairFrontColor = previousFrontItem &&
-        previousFrontItem.Asset?.Name !== itemName
-        ? cloneTogrutaColor(Array.isArray(previousFrontItem.Color)
-          ? previousFrontItem.Color[0]
-          : previousFrontItem.Color)
-        : undefined;
+      const previousHairFrontColor = groupName === "HairFront" &&
+        assetName === itemName &&
+        (typeof args[0] === "string" || Array.isArray(args[0]))
+        ? cloneTogrutaColor(Array.isArray(args[0]) ? args[0][0] : args[0])
+        : previousFrontItem && previousFrontItem.Asset?.Name !== itemName
+          ? cloneTogrutaColor(Array.isArray(previousFrontItem.Color)
+            ? previousFrontItem.Color[0]
+            : previousFrontItem.Color)
+          : undefined;
       pairingCharacters.add(character);
       let result;
       try {
