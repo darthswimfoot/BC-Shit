@@ -1111,6 +1111,23 @@
           }
         }
       }
+      // Bit Gag is intentionally defined in three separate mouth slots
+      // (ItemMouth, ItemMouth2, ItemMouth3). Add every exact slot definition,
+      // not just the highest-scoring first match.
+      if (spec.label === "Bit Gag") {
+        const slotMatches = matches.filter(match =>
+          spec.groups.includes(match.group.Name) &&
+          spec.names.some(name => normalize(name) === normalize(match.asset.Name))
+        );
+        const uniqueSlots = new Map(slotMatches.map(match => [
+          match.group.Name + "\\u0000" + match.asset.Name,
+          { Name: match.asset.Name, Group: match.group.Name }
+        ]));
+        if (uniqueSlots.size) {
+          resolved.push(...uniqueSlots.values());
+          continue;
+        }
+      }
       matches.sort((a, b) => b.score - a.score);
       const best = matches[0];
       if (best) {
