@@ -1001,10 +1001,55 @@
       const originalInventoryAllow = typeof window.InventoryAllow === "function" ? window.InventoryAllow : null;
       const originalInventoryDisallow = typeof window.InventoryDisallow === "function" ? window.InventoryDisallow : null;
       const originalGenderAllowed = typeof window.CharacterAppearanceGenderAllowed === "function" ? window.CharacterAppearanceGenderAllowed : null;
+      const equipTraceOriginals = {};
+      const equipTraceNames = [
+        "DialogItemClick", "DialogInventoryClick", "InventoryWear",
+        "InventoryWearCraft", "CharacterAppearanceSetItem",
+        "InventoryBlockedOrLimited", "InventoryIsPermissionBlocked",
+        "InventoryCheckLimitedPermission", "InventoryGroupIsAvailable"
+      ];
+      for (const name of equipTraceNames) {
+        if (typeof window[name] === "function") equipTraceOriginals[name] = window[name];
+      }
       addonUnrestrictOriginals = {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed
+        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
+        equipTraceOriginals
       };
+      const traceEquipContext = () => addonUnrestrictEnabled &&
+        window.CurrentCharacter === player && window.DialogMenuMode === "items";
+      const describeTraceArgs = args => args.map((value, index) => {
+        if (value == null || ["string", "number", "boolean"].includes(typeof value)) return value;
+        if (Array.isArray(value)) return { index, type: "Array", length: value.length };
+        const asset = value.Asset || value;
+        return {
+          index,
+          type: value.constructor && value.constructor.name || typeof value,
+          name: value.Name,
+          assetName: asset && asset.Name,
+          groupName: asset && asset.Group && asset.Group.Name,
+          itemType: value.Type,
+          isPlayer: typeof value.IsPlayer === "function" ? value.IsPlayer() : undefined
+        };
+      });
+      for (const [name, original] of Object.entries(equipTraceOriginals)) {
+        window[name] = function (...args) {
+          const trace = traceEquipContext();
+          if (trace) console.log("[BC-Shit Unrestrict trace] " + name + " called", {
+            thisValue: this === window ? "window" : this === player ? "Player" : this,
+            args: describeTraceArgs(args),
+            rawArgs: args
+          });
+          try {
+            const result = original.apply(this, args);
+            if (trace) console.log("[BC-Shit Unrestrict trace] " + name + " returned", result);
+            return result;
+          } catch (error) {
+            if (trace) console.error("[BC-Shit Unrestrict trace] " + name + " threw", error);
+            throw error;
+          }
+        };
+      }
       player.CanTalk = () => true;
       player.CanWalk = () => true;
       player.CanInteract = () => true;
@@ -1072,7 +1117,8 @@
     } else if (addonUnrestrictOriginals) {
       const {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed
+        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
+        equipTraceOriginals
       } = addonUnrestrictOriginals;
       for (const [name, method] of Object.entries(methods)) player[name] = method;
       if (originalSpeechGag) window.SpeechGetTotalGagLevel = originalSpeechGag;
@@ -1080,6 +1126,7 @@
       if (originalInventoryAllow) window.InventoryAllow = originalInventoryAllow;
       if (originalInventoryDisallow) window.InventoryDisallow = originalInventoryDisallow;
       if (originalGenderAllowed) window.CharacterAppearanceGenderAllowed = originalGenderAllowed;
+      for (const [name, original] of Object.entries(equipTraceOriginals || {})) window[name] = original;
       addonUnrestrictOriginals = null;
     }
   };
