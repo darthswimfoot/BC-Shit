@@ -576,7 +576,8 @@
           let colorsChanged = copyTogrutaColors(sourceItem, targetItem);
           // Keep the original front-hair Main color on both new assets.
           // Stripes retain their normal default color.
-          if (changedGroup === "HairFront" && previousHairFrontColor != null) {
+          if ((changedGroup === "HairFront" || changedGroup === "HairBack") &&
+              previousHairFrontColor != null) {
             for (const pairedItem of [pairedFront, pairedBack]) {
               if (Array.isArray(pairedItem.Color)) {
                 const nextColor = pairedItem.Color.slice();
@@ -618,9 +619,9 @@
           return originalCharacterAppearanceSetItem.call(this, character, group, asset, ...args);
         }
         const previousAssetName = getWornAssetName(character, groupName);
-        const previousFrontItem = groupName === "HairFront"
-          ? character.Appearance?.find(entry => entry?.Asset?.Group?.Name === "HairFront")
-          : null;
+        const previousFrontItem = character.Appearance?.find(entry =>
+          entry?.Asset?.Group?.Name === "HairFront"
+        ) || null;
         const previousHairFrontColor = groupName === "HairFront" &&
           (typeof args[0] === "string" || Array.isArray(args[0]))
           ? cloneTogrutaColor(Array.isArray(args[0]) ? args[0][0] : args[0])
@@ -661,9 +662,9 @@
       if (!character || pairingCharacters.has(character)) {
         return originalInventoryWear.call(this, character, assetName, groupName, ...args);
       }
-      const previousFrontItem = groupName === "HairFront"
-        ? character.Appearance?.find(entry => entry?.Asset?.Group?.Name === "HairFront")
-        : null;
+      const previousFrontItem = character.Appearance?.find(entry =>
+        entry?.Asset?.Group?.Name === "HairFront"
+      ) || null;
       const previousHairFrontColor = groupName === "HairFront" &&
         assetName === itemName &&
         (typeof args[0] === "string" || Array.isArray(args[0]))
