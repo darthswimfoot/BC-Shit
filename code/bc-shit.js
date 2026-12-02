@@ -425,6 +425,107 @@
       );
       return item?.Asset?.Name || null;
     };
+    const getWornTogrutaItem = (character, groupName, assetName) =>
+      character?.Appearance?.find(entry =>
+        entry?.Asset?.Group?.Name === groupName &&
+        entry?.Asset?.Name === assetName
+      ) || null;
+    const cloneTogrutaColor = color =>
+      Array.isArray(color) ? color.slice() : color;
+    const copyTogrutaColors = (sourceItem, targetItem) => {
+      if (!sourceItem || !targetItem) return false;
+      const sourceColor = sourceItem.Color;
+      const targetColor = targetItem.Color;
+      if (Array.isArray(sourceColor)) {
+        const nextColor = Array.isArray(targetColor) ? targetColor.slice() : [];
+        let changed = false;
+        for (let index = 0; index < 2; index++) {
+          if (sourceColor[index] !== undefined && nextColor[index] !== sourceColor[index]) {
+            nextColor[index] = sourceColor[index];
+            changed = true;
+          }
+        }
+        if (changed) targetItem.Color = nextColor;
+        return changed;
+      }
+      if (typeof sourceColor === "string" && targetColor !== sourceColor) {
+        targetItem.Color = sourceColor;
+        return true;
+      }
+      return false;
+    };
+    const togrutaColorSnapshots = new WeakMap();
+    const readTogrutaColorSnapshot = character => {
+      const front = getWornTogrutaItem(character, "HairFront", itemName);
+      const back = getWornTogrutaItem(character, "HairBack", backItemName);
+      return {
+        frontName: front?.Asset?.Name || null,
+        backName: back?.Asset?.Name || null,
+        front: cloneTogrutaColor(front?.Color),
+        back: cloneTogrutaColor(back?.Color)
+      };
+    };
+    const sameTogrutaColor = (left, right) =>
+      Array.isArray(left) && Array.isArray(right)
+        ? left.length === right.length && left.every((value, index) => value === right[index])
+        : left === right;
+    const synchronizeChangedTogrutaColor = character => {
+      const front = getWornTogrutaItem(character, "HairFront", itemName);
+      const back = getWornTogrutaItem(character, "HairBack", backItemName);
+      const current = readTogrutaColorSnapshot(character);
+      const previous = togrutaColorSnapshots.get(character);
+      if (!front || !back || !previous ||
+          previous.frontName !== itemName || previous.backName !== backItemName) {
+        togrutaColorSnapshots.set(character, current);
+        return false;
+      }
+
+      let changed = false;
+      if (Array.isArray(current.front) && Array.isArray(current.back) &&
+          Array.isArray(previous.front) && Array.isArray(previous.back)) {
+        const nextFront = current.front.slice();
+        const nextBack = current.back.slice();
+        const length = Math.max(current.front.length, current.back.length, 2);
+        for (let index = 0; index < length; index++) {
+          const frontChanged = current.front[index] !== previous.front[index];
+          const backChanged = current.back[index] !== previous.back[index];
+          if (frontChanged && !backChanged) {
+            nextBack[index] = current.front[index];
+            changed = true;
+          } else if (backChanged && !frontChanged) {
+            nextFront[index] = current.back[index];
+            changed = true;
+          }
+        }
+        if (changed) {
+          front.Color = nextFront;
+          back.Color = nextBack;
+        }
+      } else if (!sameTogrutaColor(current.front, previous.front) &&
+                 sameTogrutaColor(current.back, previous.back)) {
+        back.Color = cloneTogrutaColor(current.front);
+        changed = true;
+      } else if (!sameTogrutaColor(current.back, previous.back) &&
+                 sameTogrutaColor(current.front, previous.front)) {
+        front.Color = cloneTogrutaColor(current.back);
+        changed = true;
+      }
+      togrutaColorSnapshots.set(character, readTogrutaColorSnapshot(character));
+      return changed;
+    };
+    if (typeof window.CharacterLoadCanvas === "function" &&
+        !window.__bcShitTogrutaColorHookInstalled) {
+      const originalCharacterLoadCanvas = window.CharacterLoadCanvas;
+      window.CharacterLoadCanvas = function (character, ...args) {
+        if (character) synchronizeChangedTogrutaColor(character);
+        return originalCharacterLoadCanvas.call(this, character, ...args);
+      };
+      window.__bcShitTogrutaColorHookInstalled = true;
+      restores.push(() => {
+        window.CharacterLoadCanvas = originalCharacterLoadCanvas;
+        delete window.__bcShitTogrutaColorHookInstalled;
+      });
+    }
     const wearPairedAsset = (character, assetName, groupName) =>
       originalInventoryWear.call(window, character, assetName, groupName, null);
     const removePairedAsset = (character, groupName) =>
@@ -452,6 +553,24 @@
           } else if (frontName === itemName) {
             wearPairedAsset(character, "HairFront1", "HairFront");
           }
+        }
+
+        // When one half is newly equipped, use the already-worn half as the
+        // source so the pair starts with matching Main and Stripes colors.
+        const pairedFront = getWornTogrutaItem(character, "HairFront", itemName);
+        const pairedBack = getWornTogrutaItem(character, "HairBack", backItemName);
+        if (!removing && pairedFront && pairedBack) {
+          const sourceItem = changedGroup === "HairBack" ? pairedBack : pairedFront;
+          const targetItem = changedGroup === "HairBack" ? pairedFront : pairedBack;
+          if (copyTogrutaColors(sourceItem, targetItem) &&
+              typeof window.CharacterLoadCanvas === "function") {
+            togrutaColorSnapshots.set(character, readTogrutaColorSnapshot(character));
+            window.CharacterLoadCanvas(character);
+          } else {
+            togrutaColorSnapshots.set(character, readTogrutaColorSnapshot(character));
+          }
+        } else {
+          togrutaColorSnapshots.set(character, readTogrutaColorSnapshot(character));
         }
       } finally {
         pairingCharacters.delete(character);
