@@ -68,6 +68,22 @@
     alert("Togruta head-tails: no usable HairFront or HairBack template was found.");
     return;
   }
+  // AssetGroup definitions commonly list hair assets as strings, so the raw
+  // entries do not contain layer drawing metadata. Reuse each native asset's
+  // fully-built first layer as the basis for both custom layers. This preserves
+  // R133's resolved parent-group and drawing configuration instead of creating
+  // bare layer records that can lack the metadata required by CommonDraw.
+  const frontRuntimeTemplate = window.AssetGet("Female3DCG", "HairFront", "HairFront1");
+  const backRuntimeTemplate = window.AssetGet("Female3DCG", "HairBack", "HairBack1");
+  const makeTogrutaLayers = (runtimeTemplate, rawTemplate) => {
+    const templateLayer = runtimeTemplate?.Layer?.[0] || rawTemplate?.Layer?.[0] || {};
+    return [
+      { ...templateLayer, Name: "Main" },
+      { ...templateLayer, Name: "Stripes" }
+    ];
+  };
+  const frontTogrutaLayers = makeTogrutaLayers(frontRuntimeTemplate, base);
+  const backTogrutaLayers = makeTogrutaLayers(backRuntimeTemplate, backBase);
   const mapImageUrl = url => {
     if (typeof url !== "string") return url;
     const path = url.split("?")[0];
@@ -262,7 +278,7 @@
         ...base, Name: itemName, Description: "Togruta Small",
         DescriptionPlural: "Togruta Small",
         DefaultColor: ["#FFFFFF", "#FFFFFF"],
-        Layer: [{ Name: "Main" }, { Name: "Stripes" }]
+        Layer: frontTogrutaLayers
       }, window.AssetFemale3DCGExtended, groupDef);
     }
     if (!window.AssetGet("Female3DCG", "HairBack", backItemName)) {
@@ -270,7 +286,7 @@
         ...backBase, Name: backItemName, Description: "Togruta Small",
         DescriptionPlural: "Togruta Small", Priority: 999999, LayerPriority: 999999,
         DefaultColor: ["#FFFFFF", "#FFFFFF"],
-        Layer: [{ Name: "Main" }, { Name: "Stripes" }]
+        Layer: backTogrutaLayers
       };
       window.AssetAdd(backGroup, backAssetData, window.AssetFemale3DCGExtended, backGroupDef);
     }
