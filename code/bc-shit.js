@@ -1001,11 +1001,9 @@
       const originalInventoryAllow = typeof window.InventoryAllow === "function" ? window.InventoryAllow : null;
       const originalInventoryDisallow = typeof window.InventoryDisallow === "function" ? window.InventoryDisallow : null;
       const originalGenderAllowed = typeof window.CharacterAppearanceGenderAllowed === "function" ? window.CharacterAppearanceGenderAllowed : null;
-      const originalInventoryGroupIsBlockedForCharacter = typeof window.InventoryGroupIsBlockedForCharacter === "function" ? window.InventoryGroupIsBlockedForCharacter : null;
       addonUnrestrictOriginals = {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
-        originalInventoryGroupIsBlockedForCharacter
+        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed
       };
       player.CanTalk = () => true;
       player.CanWalk = () => true;
@@ -1063,15 +1061,6 @@
           return result;
         };
       }
-      // Existing restraints can block entire groups (for example, a hood blocking
-      // gags). Unrestrict bypasses that group-level restriction only when the
-      // player is the character being equipped in the item dialog.
-      if (originalInventoryGroupIsBlockedForCharacter) {
-        window.InventoryGroupIsBlockedForCharacter = function (character, groupName, activity = false) {
-          if (character === player && window.CurrentCharacter === player && window.DialogMenuMode === "items") return false;
-          return originalInventoryGroupIsBlockedForCharacter.call(this, character, groupName, activity);
-        };
-      }
       // Opposite-gender items are filtered while the dialog item list is built.
       // Scope this bypass to the player's item menu; leave the wardrobe unchanged.
       if (originalGenderAllowed) {
@@ -1083,8 +1072,7 @@
     } else if (addonUnrestrictOriginals) {
       const {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed,
-        originalInventoryGroupIsBlockedForCharacter
+        originalInventoryAllow, originalInventoryDisallow, originalGenderAllowed
       } = addonUnrestrictOriginals;
       for (const [name, method] of Object.entries(methods)) player[name] = method;
       if (originalSpeechGag) window.SpeechGetTotalGagLevel = originalSpeechGag;
@@ -1092,7 +1080,6 @@
       if (originalInventoryAllow) window.InventoryAllow = originalInventoryAllow;
       if (originalInventoryDisallow) window.InventoryDisallow = originalInventoryDisallow;
       if (originalGenderAllowed) window.CharacterAppearanceGenderAllowed = originalGenderAllowed;
-      if (originalInventoryGroupIsBlockedForCharacter) window.InventoryGroupIsBlockedForCharacter = originalInventoryGroupIsBlockedForCharacter;
       addonUnrestrictOriginals = null;
     }
   };
