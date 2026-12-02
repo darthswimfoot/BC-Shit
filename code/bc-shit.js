@@ -389,6 +389,98 @@
     window.__bcShitTogrutaNameInstalled = true;
   }
 
+  // Keep the two Togruta head-tail assets paired on every character.
+  // Use the game's inventory APIs so appearance state, rendering, and sync all
+  // follow the same path as a normal manual equip/unequip.
+  if (
+    typeof window.InventoryWear === "function" &&
+    typeof window.InventoryRemove === "function" &&
+    !window.__bcShitTogrutaPairingInstalled
+  ) {
+    const originalInventoryWear = window.InventoryWear;
+    const originalInventoryRemove = window.InventoryRemove;
+    const pairingCharacters = new WeakSet();
+    const getWornAssetName = (character, groupName) => {
+      const item = character?.Appearance?.find(entry =>
+        entry?.Asset?.Group?.Name === groupName
+      );
+      return item?.Asset?.Name || null;
+    };
+    const wearPairedAsset = (character, assetName, groupName) =>
+      originalInventoryWear.call(window, character, assetName, groupName, null);
+    const removePairedAsset = (character, groupName) =>
+      originalInventoryRemove.call(window, character, groupName);
+    const synchronizePair = (character, changedGroup, changedAssetName, removing) => {
+      if (!character || pairingCharacters.has(character)) return;
+      pairingCharacters.add(character);
+      try {
+        const frontName = getWornAssetName(character, "HairFront");
+        const backName = getWornAssetName(character, "HairBack");
+
+        if (changedGroup === "HairFront") {
+          if (!removing && changedAssetName === itemName) {
+            if (backName !== backItemName) {
+              wearPairedAsset(character, backItemName, "HairBack");
+            }
+          } else if (backName === backItemName) {
+            removePairedAsset(character, "HairBack");
+          }
+        } else if (changedGroup === "HairBack") {
+          if (!removing && changedAssetName === backItemName) {
+            if (frontName !== itemName) {
+              wearPairedAsset(character, itemName, "HairFront");
+            }
+          } else if (frontName === itemName) {
+            wearPairedAsset(character, "HairFront1", "HairFront");
+          }
+        }
+      } finally {
+        pairingCharacters.delete(character);
+      }
+    };
+
+    window.InventoryWear = function (character, assetName, groupName, ...args) {
+      if (!character || pairingCharacters.has(character)) {
+        return originalInventoryWear.call(this, character, assetName, groupName, ...args);
+      }
+      pairingCharacters.add(character);
+      let result;
+      try {
+        result = originalInventoryWear.call(this, character, assetName, groupName, ...args);
+      } finally {
+        pairingCharacters.delete(character);
+      }
+      synchronizePair(character, groupName, assetName, false);
+      return result;
+    };
+
+    window.InventoryRemove = function (character, groupName, ...args) {
+      if (!character || pairingCharacters.has(character)) {
+        return originalInventoryRemove.call(this, character, groupName, ...args);
+      }
+      const removedAssetName = getWornAssetName(character, groupName);
+      pairingCharacters.add(character);
+      let result;
+      try {
+        result = originalInventoryRemove.call(this, character, groupName, ...args);
+      } finally {
+        pairingCharacters.delete(character);
+      }
+      if ((groupName === "HairFront" && removedAssetName === itemName) ||
+          (groupName === "HairBack" && removedAssetName === backItemName)) {
+        synchronizePair(character, groupName, removedAssetName, true);
+      }
+      return result;
+    };
+
+    window.__bcShitTogrutaPairingInstalled = true;
+    restores.push(() => {
+      window.InventoryWear = originalInventoryWear;
+      window.InventoryRemove = originalInventoryRemove;
+      delete window.__bcShitTogrutaPairingInstalled;
+    });
+  }
+
   // Rebuild existing character canvases after the assets and texture redirects
   // are registered. Newly added assets do not necessarily invalidate a canvas
   // that was already built before the custom texture became available.
