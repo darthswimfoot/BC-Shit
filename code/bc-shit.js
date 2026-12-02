@@ -1064,7 +1064,6 @@
       { label: "Lovers Vibrator", groups: ["ItemVulva"], names: ["LoversVibrator"] },
       { label: "Medical Bed Restraints (legs)", groups: ["ItemLegs"], names: ["MedicalBedRestraints"] },
       { label: "Medical Bed Restraints (ankles)", groups: ["ItemFeet"], names: ["MedicalBedRestraints"] },
-      { label: "Medical Bed Restraints (feet)", groups: ["ItemBoots"], names: ["MedicalBedRestraints"] },
       { label: "Pony Boots", groups: ["ItemBoots", "Shoes"], names: ["PonyBoots"] }
     ];
     const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -1092,14 +1091,8 @@
           });
         }
         if (!asset) continue;
-        if (typeof asset.DynamicAllowInventoryAdd === "function") {
-          try {
-            if (!asset.DynamicAllowInventoryAdd(player)) continue;
-          } catch (error) {
-            console.debug("[BC-Shit Cheats] Skipped restricted explicit item.", spec.label, error);
-            continue;
-          }
-        }
+        // Explicitly requested items bypass the game's normal inventory-availability
+        // gate; InventoryAdd still verifies that the asset exists in this group.
         resolved.push({ Name: asset.Name, Group: group.Name });
         found = true;
       }
