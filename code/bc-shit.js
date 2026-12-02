@@ -999,10 +999,11 @@
       const originalSpeechGag = typeof window.SpeechGetTotalGagLevel === "function" ? window.SpeechGetTotalGagLevel : null;
       const originalActivityPrerequisite = typeof window.ActivityCheckPrerequisite === "function" ? window.ActivityCheckPrerequisite : null;
       const originalInventoryAllow = typeof window.InventoryAllow === "function" ? window.InventoryAllow : null;
+      const originalInventoryPrerequisiteMessage = typeof window.InventoryPrerequisiteMessage === "function" ? window.InventoryPrerequisiteMessage : null;
       const originalGenderAllowed = typeof window.CharacterAppearanceGenderAllowed === "function" ? window.CharacterAppearanceGenderAllowed : null;
       addonUnrestrictOriginals = {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryAllow, originalGenderAllowed
+        originalInventoryAllow, originalInventoryPrerequisiteMessage, originalGenderAllowed
       };
       player.CanTalk = () => true;
       player.CanWalk = () => true;
@@ -1032,6 +1033,16 @@
           return originalInventoryAllow.call(this, character, asset, prerequisites, setDialog);
         };
       }
+      // The wardrobe also calls InventoryPrerequisiteMessage directly to decide
+      // whether an item is selectable. Bypass only body-access/clothing checks
+      // for the player; preserve other prerequisite rules and all NPC behavior.
+      if (originalInventoryPrerequisiteMessage) {
+        window.InventoryPrerequisiteMessage = function (character, prerequisite, ...args) {
+          if (character === window.Player &&
+              ["AccessTorso", "AccessBreast", "AccessBreastSuitZip", "AccessVulva", "AccessButt"].includes(prerequisite)) return "";
+          return originalInventoryPrerequisiteMessage.call(this, character, prerequisite, ...args);
+        };
+      }
       // Ignore room gender restrictions when building the player's wardrobe.
       if (originalGenderAllowed) {
         window.CharacterAppearanceGenderAllowed = function (asset) {
@@ -1041,12 +1052,13 @@
     } else if (addonUnrestrictOriginals) {
       const {
         player, methods, originalSpeechGag, originalActivityPrerequisite,
-        originalInventoryAllow, originalGenderAllowed
+        originalInventoryAllow, originalInventoryPrerequisiteMessage, originalGenderAllowed
       } = addonUnrestrictOriginals;
       for (const [name, method] of Object.entries(methods)) player[name] = method;
       if (originalSpeechGag) window.SpeechGetTotalGagLevel = originalSpeechGag;
       if (originalActivityPrerequisite) window.ActivityCheckPrerequisite = originalActivityPrerequisite;
       if (originalInventoryAllow) window.InventoryAllow = originalInventoryAllow;
+      if (originalInventoryPrerequisiteMessage) window.InventoryPrerequisiteMessage = originalInventoryPrerequisiteMessage;
       if (originalGenderAllowed) window.CharacterAppearanceGenderAllowed = originalGenderAllowed;
       addonUnrestrictOriginals = null;
     }
