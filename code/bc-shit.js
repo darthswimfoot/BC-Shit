@@ -1042,9 +1042,12 @@
       { label: "GGTS Helmet", groups: ["ItemHood"], names: ["FuturisticHelmet"] },
       { label: "GGTS Slave Helmet", groups: ["ItemHood"], names: ["GGTSSlaveHelmet", "FuturisticHelmetSlave", "TechnoHelmetSlave"] },
       { label: "Pony Hood", groups: ["ItemHood"], names: ["PonyHood"] },
+      { label: "Owner Timer Padlock", groups: ["ItemMisc", "ItemDevices"], names: ["OwnerTimerPadlock"] },
+      { label: "D/S Family Padlock", groups: ["ItemMisc", "ItemDevices"], names: ["DSFamilyPadlock", "DSFamilyPadLock"] },
+      { label: "Owner Padlock", groups: ["ItemMisc", "ItemDevices"], names: ["OwnerPadlock"] },
       { label: "Serving Tray (body)", groups: ["ItemMisc"], names: ["ServingTray"] },
       { label: "Serving Tray (torso)", groups: ["ItemTorso"], names: ["ServingTray"] },
-      { label: "Bit Gag", groups: ["ItemMouth", "ItemMouth2", "ItemMouth3"], names: ["HarnessPonyBits"] },
+      { label: "Bit Gag", groups: ["ItemMouth", "ItemMouth2", "ItemMouth3"], names: ["HarnessPonyBits", "PonyBits", "BitGag"] },
       { label: "Duster Gag", groups: ["ItemMouth", "ItemMouth2", "ItemMouth3"], names: ["DusterGag"] },
       { label: "Nursery Milk", groups: ["ItemMouth", "ItemMouth2", "ItemMouth3"], names: ["RegressedMilk", "NurseryMilk"] },
       { label: "Medical Bed Restraints (arms)", groups: ["ItemArms"], names: ["MedicalBedRestraints"] },
@@ -1062,6 +1065,8 @@
       { label: "Love Chastity Belt", groups: ["ItemPelvis"], names: ["LoveChastityBelt"] },
       { label: "Strap-On Panties", groups: ["ItemPelvis"], names: ["StraponPanties"] },
       { label: "Lovers Vibrator", groups: ["ItemVulva"], names: ["LoversVibrator"] },
+      { label: "Rainbow Wand", groups: ["ItemVulva"], names: ["RainbowWand"] },
+      { label: "Wand", groups: ["ItemVulva"], names: ["Wand"] },
       { label: "Medical Bed Restraints (legs)", groups: ["ItemLegs"], names: ["MedicalBedRestraints"] },
       { label: "Medical Bed Restraints (ankles)", groups: ["ItemFeet"], names: ["MedicalBedRestraints"] },
       { label: "Pony Boots", groups: ["ItemBoots", "Shoes"], names: ["PonyBoots"] }
@@ -1581,6 +1586,14 @@
     let addonMoneyEditButton = null;
     let addonMoneyEditInput = null;
     const addonGetMainCanvas = () => window.MainCanvas?.canvas || document.getElementById("MainCanvas");
+    const addonIsPlayerInformationSheetVisible = () => {
+      if (window.InformationSheetSelection?.ID !== 0) return false;
+      const screen = document.querySelector("#information-sheet-screen");
+      if (!screen || !screen.isConnected || screen.getClientRects().length === 0) return false;
+      const style = window.getComputedStyle(screen);
+      return style.display !== "none" && style.visibility !== "hidden" &&
+        Number(style.opacity || 1) !== 0;
+    };
     const addonUpdateMoneyEditorPosition = () => {
       const canvas = addonGetMainCanvas();
       const rect = canvas?.getBoundingClientRect();
@@ -1588,7 +1601,7 @@
         if (addonMoneyEditButton) addonMoneyEditButton.style.display = "none";
         return;
       }
-      if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) {
+      if (!addonSlidersEnabled || !addonIsPlayerInformationSheetVisible()) {
         addonMoneyEditButton.style.display = "none";
         if (addonMoneyEditInput) addonMoneyEditInput.remove();
         addonMoneyEditInput = null;
@@ -1629,7 +1642,7 @@
       addonMoneyEditButton.addEventListener("click", event => {
         event.preventDefault();
         event.stopPropagation();
-        if (!addonSlidersEnabled || window.InformationSheetSelection?.ID !== 0) return;
+        if (!addonSlidersEnabled || !addonIsPlayerInformationSheetVisible()) return;
         const player = window.Player;
         const current = Number(player?.Money);
         if (!Number.isSafeInteger(current) || current < 0) return;
