@@ -439,6 +439,38 @@
       }
     };
 
+    // The appearance editor can change groups through CharacterAppearanceSetItem
+    // directly, bypassing InventoryWear/InventoryRemove. Hook this central
+    // setter as well so manual editor selections trigger the pairing logic.
+    if (typeof window.CharacterAppearanceSetItem === "function") {
+      const originalCharacterAppearanceSetItem = window.CharacterAppearanceSetItem;
+      window.CharacterAppearanceSetItem = function (character, group, asset, ...args) {
+        const groupName = typeof group === "string" ? group : group?.Name;
+        if (!character || pairingCharacters.has(character) ||
+            (groupName !== "HairFront" && groupName !== "HairBack")) {
+          return originalCharacterAppearanceSetItem.call(this, character, group, asset, ...args);
+        }
+        const previousAssetName = getWornAssetName(character, groupName);
+        pairingCharacters.add(character);
+        let result;
+        try {
+          result = originalCharacterAppearanceSetItem.call(this, character, group, asset, ...args);
+        } finally {
+          pairingCharacters.delete(character);
+        }
+        const nextAssetName = asset?.Name || null;
+        const removing = nextAssetName == null;
+        const changedAssetName = removing ? previousAssetName : nextAssetName;
+        if (changedAssetName) {
+          synchronizePair(character, groupName, changedAssetName, removing);
+        }
+        return result;
+      };
+      restores.push(() => {
+        window.CharacterAppearanceSetItem = originalCharacterAppearanceSetItem;
+      });
+    }
+
     window.InventoryWear = function (character, assetName, groupName, ...args) {
       if (!character || pairingCharacters.has(character)) {
         return originalInventoryWear.call(this, character, assetName, groupName, ...args);
