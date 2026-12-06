@@ -100,16 +100,26 @@
     EyesEyes15: "Shine",
     EyesEyes16: "Eyelids",
   };
-  if (typeof window.TextGet === "function") {
-    const originalTextGet = window.TextGet;
-    window.TextGet = function (...args) {
-      // R133 TextGet is called with the localization key as its first
-      // argument (for example TextGet("EyesEyes11")), not with a CSV filename.
+  // TextGet is a classic-script global in R133, but depending on how the
+  // game bundle is loaded it is not always exposed as window.TextGet.
+  // Patch the global binding when available, and the window property too.
+  const originalTextGet = typeof TextGet === "function" ? TextGet
+    : (typeof window.TextGet === "function" ? window.TextGet : null);
+  if (originalTextGet) {
+    const eyeTextGet = function (...args) {
       const label = eyeLayerLabels[String(args[0] || "")];
       if (label) return label;
       return originalTextGet.apply(this, args);
     };
-    restores.push(() => { window.TextGet = originalTextGet; });
+    try { TextGet = eyeTextGet; } catch (error) { /* possibly read-only */ }
+    window.TextGet = eyeTextGet;
+    restores.push(() => {
+      try { TextGet = originalTextGet; } catch (error) { /* possibly read-only */ }
+      window.TextGet = originalTextGet;
+    });
+    console.log("[BC-Shit Eyes1 Split Test] custom layer labels registered", Object.keys(eyeLayerLabels));
+  } else {
+    console.warn("[BC-Shit Eyes1 Split Test] TextGet was unavailable");
   }
   // Experimental Eyes1-only split. Eyes2 is deliberately untouched until its
   // matching right-eye sprites are supplied.
@@ -146,7 +156,19 @@
     }
 
     const eye1Definition = typeof originalEntry === "string" ? { Name: originalEntry } : { ...originalEntry };
-    const clonedLayerDefinitions = eye14Definition.Layer.map(layer => ({ ...layer }));
+    const clonedLayerDefinitions = eye14Definition.Layer.map(layer => {
+      const clone = { ...layer };
+      // Enable the sixth image channel in the raw definition as well as
+      // runtime; CharacterRefresh may rebuild runtime layers from this data.
+      if (String(layer?.Name) === "6") {
+        clone.HasImage = true;
+        clone.AllowColorize = true;
+      }
+      if (String(layer?.Name) === "2i" || String(layer?.Name) === "4") {
+        clone.HasImage = false;
+      }
+      return clone;
+    });
     const clonedRuntimeLayers = runtimeEye14.Layer.map(layer => {
       const clone = { ...layer, Asset: runtimeEye1 };
       // Layer 2i is Eyes14's non-colorable auxiliary overlay. Layer 4 is the
