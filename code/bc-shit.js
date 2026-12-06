@@ -46,6 +46,48 @@
     alert("BC-Shit is already installed for this game session.");
     return;
   }
+  // Temporary eye-color investigation: capture the native eye asset metadata without
+  // changing any game assets or rendering behavior. This lets us build the sclera
+  // split against the exact eye definitions loaded by the player's current game.
+  const eyeDebugGroups = ["Eyes", "Eyes2"].map(groupName => {
+    const definition = window.AssetFemale3DCG?.find(group => group.Group === groupName);
+    if (!definition) return { group: groupName, found: false };
+    const assets = (definition.Asset || []).map(entry => {
+      const raw = typeof entry === "string" ? { Name: entry } : entry;
+      if (!raw?.Name) return null;
+      const runtime = window.AssetGet?.("Female3DCG", groupName, raw.Name);
+      const layers = (runtime?.Layer || raw.Layer || []).map(layer => ({
+        name: layer?.Name,
+        priority: layer?.Priority,
+        hasColor: layer?.HasColor,
+        allowColorize: layer?.AllowColorize,
+        alpha: layer?.Alpha,
+        mask: layer?.Mask,
+      }));
+      return {
+        name: raw.Name,
+        fullAlpha: raw.FullAlpha,
+        random: raw.Random,
+        defaultColor: raw.DefaultColor,
+        rawLayers: (raw.Layer || []).map(layer => ({
+          name: layer?.Name,
+          priority: layer?.Priority,
+          hasColor: layer?.HasColor,
+          allowColorize: layer?.AllowColorize,
+          alpha: layer?.Alpha,
+          mask: layer?.Mask,
+        })),
+        runtimeLayers: layers,
+        runtimeLayerCount: runtime?.Layer?.length || 0,
+      };
+    }).filter(Boolean);
+    return { group: groupName, fullAlpha: definition.FullAlpha, assets };
+  });
+  window.__bcShitEyeAssetDiagnostic = eyeDebugGroups;
+  console.groupCollapsed("[BC-Shit Eye Split] native eye asset metadata");
+  eyeDebugGroups.forEach(group => console.log(group));
+  console.groupEnd();
+
   const restores = [];
   const groupDef = window.AssetFemale3DCG?.find(g => g.Group === "HairFront");
   const group = window.AssetGroupGet?.("Female3DCG", "HairFront");
