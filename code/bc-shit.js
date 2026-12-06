@@ -103,10 +103,10 @@
   if (typeof window.TextGet === "function") {
     const originalTextGet = window.TextGet;
     window.TextGet = function (...args) {
-      if (String(args[0] || "").toLowerCase() === "layernames.csv") {
-        const label = eyeLayerLabels[String(args[1] || "")];
-        if (label) return label;
-      }
+      // R133 TextGet is called with the localization key as its first
+      // argument (for example TextGet("EyesEyes11")), not with a CSV filename.
+      const label = eyeLayerLabels[String(args[0] || "")];
+      if (label) return label;
       return originalTextGet.apply(this, args);
     };
     restores.push(() => { window.TextGet = originalTextGet; });
@@ -154,6 +154,11 @@
       if (String(layer?.Name) === "2i" || String(layer?.Name) === "4") {
         clone.HasImage = false;
         clone.Opacity = 0;
+      }
+      // Eyes14's sixth channel can be present in the layer list but disabled
+      // in its runtime template. Eyes1 uses this channel for the custom eyelids.
+      if (String(layer?.Name) === "6") {
+        clone.HasImage = true;
       }
       return clone;
     });
