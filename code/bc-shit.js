@@ -248,7 +248,7 @@
     if (eyeSplit.enabled && lowerPath.includes("/eyes/") && !lowerPath.includes("/eyes2/")) {
       const layerMatch = lowerPath.match(/eyes1[_-](1|2|3|5|6)(?:_[^/]+)?\\.png$/i);
       if (layerMatch) {
-        const spriteRoot = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@26c302a97c2e2d1b4d30dc992600241d82de39d8/sprites/Eyes/";
+        const spriteRoot = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@9f0d953fa9e741b4c7bdf84bd27717ee5164eb19/sprites/Eyes/";
         const spriteByLayer = {
           "1": "Eyes1-1.png",
           "2": "Eyes1-2.png",
