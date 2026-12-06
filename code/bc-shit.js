@@ -89,6 +89,103 @@
   console.groupEnd();
 
   const restores = [];
+  // Experimental Eyes1-only split. Eyes2 is deliberately untouched until its
+  // matching right-eye sprites are supplied.
+  const eyeSplit = (() => {
+    const groupDefinition = window.AssetFemale3DCG?.find(group => group.Group === "Eyes");
+    const runtimeGroup = window.AssetGroupGet?.("Female3DCG", "Eyes");
+    const runtimeEye1 = window.AssetGet?.("Female3DCG", "Eyes", "Eyes1");
+    const runtimeEye14 = window.AssetGet?.("Female3DCG", "Eyes", "Eyes14");
+    const assetEntries = groupDefinition?.Asset;
+    const findEntryIndex = name => assetEntries?.findIndex(entry =>
+      (typeof entry === "string" && entry === name) ||
+      (entry && typeof entry === "object" && entry.Name === name)
+    ) ?? -1;
+    const eye1Index = findEntryIndex("Eyes1");
+    const eye14Index = findEntryIndex("Eyes14");
+    if (!groupDefinition || !runtimeGroup || !runtimeEye1 || !runtimeEye14 ||
+        eye1Index < 0 || eye14Index < 0 || !runtimeEye14.Layer?.length) {
+      console.warn("[BC-Shit Eyes1 Split Test] Could not find both Eyes1 and Eyes14 runtime templates; leaving the eyes unchanged.");
+      return { enabled: false, reason: "Missing Eyes/Eyes1 or Eyes14 template" };
+    }
+
+    const originalEntry = assetEntries[eye1Index];
+    const originalRuntime = {
+      Layer: runtimeEye1.Layer,
+      ColorableLayerCount: runtimeEye1.ColorableLayerCount,
+      AllowColorize: runtimeEye1.AllowColorize,
+      DefaultColor: runtimeEye1.DefaultColor,
+    };
+    const eye14Entry = assetEntries[eye14Index];
+    const eye14Definition = typeof eye14Entry === "string" ? { Name: eye14Entry } : eye14Entry;
+    if (!Array.isArray(eye14Definition?.Layer) || eye14Definition.Layer.length !== runtimeEye14.Layer.length) {
+      console.warn("[BC-Shit Eyes1 Split Test] Eyes14 raw layer definition is unavailable; leaving the eyes unchanged.");
+      return { enabled: false, reason: "Eyes14 layer definition unavailable" };
+    }
+
+    const eye1Definition = typeof originalEntry === "string" ? { Name: originalEntry } : { ...originalEntry };
+    const clonedLayerDefinitions = eye14Definition.Layer.map(layer => ({ ...layer }));
+    const clonedRuntimeLayers = runtimeEye14.Layer.map(layer => {
+      const clone = { ...layer, Asset: runtimeEye1 };
+      // Layer 2i is Eyes14's non-colorable auxiliary overlay. Layer 4 is the
+      // intentionally blank Shadow channel for this first sprite test.
+      if (String(layer?.Name) === "2i" || String(layer?.Name) === "4") {
+        clone.HasImage = false;
+        clone.Opacity = 0;
+      }
+      return clone;
+    });
+
+    const nextDefinition = {
+      ...eye1Definition,
+      Name: "Eyes1",
+      AllowColorize: true,
+      Layer: clonedLayerDefinitions,
+    };
+    if (eye14Definition.DefaultColor !== undefined) {
+      nextDefinition.DefaultColor = Array.isArray(eye14Definition.DefaultColor)
+        ? [...eye14Definition.DefaultColor]
+        : eye14Definition.DefaultColor;
+    }
+    assetEntries[eye1Index] = nextDefinition;
+    runtimeEye1.Layer = clonedRuntimeLayers;
+    runtimeEye1.AllowColorize = true;
+    runtimeEye1.ColorableLayerCount = runtimeEye14.ColorableLayerCount ?? 6;
+    if (runtimeEye14.DefaultColor !== undefined) {
+      runtimeEye1.DefaultColor = Array.isArray(runtimeEye14.DefaultColor)
+        ? [...runtimeEye14.DefaultColor]
+        : runtimeEye14.DefaultColor;
+    }
+
+    const state = {
+      enabled: true,
+      group: "Eyes",
+      asset: "Eyes1",
+      layers: clonedRuntimeLayers.map(layer => ({
+        name: layer.Name,
+        colorable: layer.AllowColorize !== false,
+        imageEnabled: layer.HasImage !== false,
+      })),
+      spriteFiles: [
+        "Eyes1-1.png (Eyeball)",
+        "Eyes1-2.png (Retina)",
+        "Eyes1-3.png (Eyepupil)",
+        "Eyes1-4.png (Shine, native layer 5)",
+        "Eyes1-5.png (Eyelids, native layer 6)",
+      ],
+    };
+    window.__bcShitEyeSplit = state;
+    restores.push(() => {
+      assetEntries[eye1Index] = originalEntry;
+      runtimeEye1.Layer = originalRuntime.Layer;
+      runtimeEye1.ColorableLayerCount = originalRuntime.ColorableLayerCount;
+      runtimeEye1.AllowColorize = originalRuntime.AllowColorize;
+      runtimeEye1.DefaultColor = originalRuntime.DefaultColor;
+      delete window.__bcShitEyeSplit;
+    });
+    console.log("[BC-Shit Eyes1 Split Test] applied experimental Eyes1 layer structure", state);
+    return state;
+  })();
   const groupDef = window.AssetFemale3DCG?.find(g => g.Group === "HairFront");
   const group = window.AssetGroupGet?.("Female3DCG", "HairFront");
   // Most standard hair assets are listed as strings in the raw group
@@ -148,6 +245,20 @@
     // URL builders in the game and cache may normalize asset-name casing.
     // Compare case-insensitively so the first uncached request is redirected too.
     const lowerPath = path.toLowerCase();
+    if (eyeSplit.enabled && lowerPath.includes("/eyes/") && !lowerPath.includes("/eyes2/")) {
+      const layerMatch = lowerPath.match(/eyes1[_-](1|2|3|5|6)(?:_[^/]+)?\\.png$/i);
+      if (layerMatch) {
+        const spriteRoot = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@26c302a97c2e2d1b4d30dc992600241d82de39d8/sprites/Eyes/";
+        const spriteByLayer = {
+          "1": "Eyes1-1.png",
+          "2": "Eyes1-2.png",
+          "3": "Eyes1-3.png",
+          "5": "Eyes1-4.png",
+          "6": "Eyes1-5.png",
+        };
+        return spriteRoot + spriteByLayer[layerMatch[1]];
+      }
+    }
     if (lowerPath.includes(itemName.toLowerCase())) {
       return lowerPath.includes("stripes") ? alignedFrontStripeTexture : alignedFrontTexture;
     }
@@ -2387,6 +2498,11 @@
     });
   } else {
     void 0;
+  }
+
+  if (eyeSplit.enabled && window.Player && typeof window.CharacterRefresh === "function") {
+    try { window.CharacterRefresh(window.Player, false); }
+    catch (error) { console.warn("[BC-Shit Eyes1 Split Test] Character refresh failed", error); }
   }
 
   window.__bcShitHeadTailsInstalled = true;
