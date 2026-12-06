@@ -327,7 +327,7 @@
     // contain a skin/variant name, and game paths vary in separator/casing.
     const lowerPath = path.toLowerCase();
     if (eyeSplit.enabled) {
-      const layerMatch = lowerPath.match(/(?:^|\\/)eyes1[_-](1|2|3|5|6)(?:[_-][^/]*)?\.png$/i);
+      const layerMatch = lowerPath.match(/(?:^|\/)eyes1[_-](1|2|3|5|6)(?:[_-][^/]*)?\.png$/i);
       if (layerMatch) return eyeSpriteRoot + eyeSpriteByLayer[layerMatch[1]];
     }
     if (lowerPath.includes(itemName.toLowerCase())) {
