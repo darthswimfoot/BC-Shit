@@ -117,10 +117,39 @@
       try { TextGet = originalTextGet; } catch (error) { /* possibly read-only */ }
       window.TextGet = originalTextGet;
     });
-    console.log("[BC-Shit Eyes1 Split Test] custom layer labels registered", Object.keys(eyeLayerLabels));
   } else {
     console.warn("[BC-Shit Eyes1 Split Test] TextGet was unavailable");
   }
+
+  // The wardrobe's color-layer menu reads ItemColorLayerNames/TextCache
+  // directly; TextGet alone does not populate that cache.
+  const installEyeLayerTextCache = () => {
+    let cacheClass;
+    try { if (typeof TextCache === "function") cacheClass = TextCache; } catch {}
+    if (cacheClass?.prototype && typeof cacheClass.prototype.get === "function" &&
+        !cacheClass.prototype.__bcShitEyeLayerLabels) {
+      const originalGet = cacheClass.prototype.get;
+      cacheClass.prototype.get = function (key, ...args) {
+        if (Object.prototype.hasOwnProperty.call(eyeLayerLabels, key)) return eyeLayerLabels[key];
+        return originalGet.call(this, key, ...args);
+      };
+      Object.defineProperty(cacheClass.prototype, "__bcShitEyeLayerLabels", { value: true });
+      restores.push(() => { cacheClass.prototype.get = originalGet; });
+    }
+
+    let names;
+    try { if (typeof ItemColorLayerNames !== "undefined") names = ItemColorLayerNames; } catch {}
+    if (!names && window.ItemColorLayerNames) names = window.ItemColorLayerNames;
+    if (names?.cache && typeof names.cache === "object") {
+      Object.assign(names.cache, eyeLayerLabels);
+      return true;
+    }
+    return false;
+  };
+  installEyeLayerTextCache();
+  const eyeLabelRetry = setInterval(installEyeLayerTextCache, 250);
+  restores.push(() => clearInterval(eyeLabelRetry));
+  console.log("[BC-Shit Eyes1 Split Test] custom layer labels registered", Object.keys(eyeLayerLabels));
   // Experimental Eyes1-only split. Eyes2 is deliberately untouched until its
   // matching right-eye sprites are supplied.
   const eyeSplit = (() => {
@@ -282,31 +311,24 @@
   // layer priority overrides the asset-level priority in AssetMapLayer,
   // set both custom back layers to the intended depth explicitly.
   const backTogrutaLayers = makeTogrutaLayers(backRuntimeTemplate, backBase, 50);
+  const eyeSpriteRoot = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@9f0d953fa9e741b4c7bdf84bd27717ee5164eb19/sprites/Eyes/";
+  const eyeSpriteByLayer = {
+    "1": "Eyes1-1.png",
+    "2": "Eyes1-2.png",
+    "3": "Eyes1-3.png",
+    "5": "Eyes1-4.png",
+    "6": "Eyes1-5.png",
+  };
   const mapImageUrl = url => {
     if (typeof url !== "string") return url;
     const path = url.split("?")[0];
-    // Match every image variant the game may request (preview, inventory,
-    // size, and layer textures), not just the few known suffixes. A first-time
-    // asset render can request a different variant than later cached renders.
-    // The renderer may build paths from DynamicGroupName, asset group,
-    // or inventory paths depending on the drawing context. The unique asset
-    // name is the stable part across those variants.
-    // URL builders in the game and cache may normalize asset-name casing.
-    // Compare case-insensitively so the first uncached request is redirected too.
+    // Match the filename itself, independent of which R133 texture route
+    // generated it (preview, inventory, or character render). The suffix can
+    // contain a skin/variant name, and game paths vary in separator/casing.
     const lowerPath = path.toLowerCase();
-    if (eyeSplit.enabled && lowerPath.includes("/eyes/") && !lowerPath.includes("/eyes2/")) {
-      const layerMatch = lowerPath.match(/eyes1[_-](1|2|3|5|6)(?:_[^/]+)?\.png$/i);
-      if (layerMatch) {
-        const spriteRoot = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@9f0d953fa9e741b4c7bdf84bd27717ee5164eb19/sprites/Eyes/";
-        const spriteByLayer = {
-          "1": "Eyes1-1.png",
-          "2": "Eyes1-2.png",
-          "3": "Eyes1-3.png",
-          "5": "Eyes1-4.png",
-          "6": "Eyes1-5.png",
-        };
-        return spriteRoot + spriteByLayer[layerMatch[1]];
-      }
+    if (eyeSplit.enabled) {
+      const layerMatch = lowerPath.match(/(?:^|\\/)eyes1[_-](1|2|3|5|6)(?:[_-][^/]*)?\.png$/i);
+      if (layerMatch) return eyeSpriteRoot + eyeSpriteByLayer[layerMatch[1]];
     }
     if (lowerPath.includes(itemName.toLowerCase())) {
       return lowerPath.includes("stripes") ? alignedFrontStripeTexture : alignedFrontTexture;
@@ -339,6 +361,36 @@
     }
   }
   await waitForGameCaches();
+
+  // Install an Eyes1-specific cache wrapper even if an older mod instance
+  // already installed the Togruta wrapper. This avoids a stale mapper closure
+  // swallowing the newer Eyes1 redirects when the bookmarklet is re-run.
+  if (!window.__bcShitEyeTextureHookInstalled) {
+    const eyeCacheHooks = [];
+    for (const cacheName of ["DrawImageCache", "GLDrawImageCache"]) {
+      const cache = getGameCache(cacheName);
+      if (!cache || typeof cache.get !== "function") continue;
+      const originalGet = cache.get;
+      cache.get = function (url, ...args) {
+        return originalGet.call(this, mapImageUrl(url), ...args);
+      };
+      eyeCacheHooks.push({ cache, originalGet });
+    }
+    let originalEyeGlLoad = null;
+    if (typeof window.GLDrawLoadImage === "function") {
+      originalEyeGlLoad = window.GLDrawLoadImage;
+      window.GLDrawLoadImage = function (gl, url, ...args) {
+        return originalEyeGlLoad.call(this, gl, mapImageUrl(url), ...args);
+      };
+    }
+    window.__bcShitEyeTextureHookInstalled = true;
+    restores.push(() => {
+      for (const hook of eyeCacheHooks) hook.cache.get = hook.originalGet;
+      if (originalEyeGlLoad) window.GLDrawLoadImage = originalEyeGlLoad;
+      delete window.__bcShitEyeTextureHookInstalled;
+    });
+  }
+
   if (!window.__bcShitTogrutaCacheGetInstalled) {
     const pendingTextureEntries = new WeakSet();
     const redrawAfterTextureReady = (entry, url) => {
@@ -481,7 +533,11 @@
     preloadGameCache("GLDrawImageCache", alignedFrontTexture),
     preloadGameCache("GLDrawImageCache", alignedFrontStripeTexture),
     preloadGameCache("GLDrawImageCache", alignedBackTexture),
-    preloadGameCache("GLDrawImageCache", alignedBackStripeTexture)
+    preloadGameCache("GLDrawImageCache", alignedBackStripeTexture),
+    ...Object.values(eyeSpriteByLayer).flatMap(url => [
+      preloadGameCache("DrawImageCache", eyeSpriteRoot + url),
+      preloadGameCache("GLDrawImageCache", eyeSpriteRoot + url)
+    ])
   ]);
 
   try {
