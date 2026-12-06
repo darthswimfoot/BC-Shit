@@ -630,14 +630,16 @@
         const previousFrontItem = character.Appearance?.find(entry =>
           entry?.Asset?.Group?.Name === "HairFront"
         ) || null;
-        const previousHairFrontColor = groupName === "HairFront" &&
-          (typeof args[0] === "string" || Array.isArray(args[0]))
-          ? cloneTogrutaColor(Array.isArray(args[0]) ? args[0][0] : args[0])
-          : previousFrontItem && previousAssetName !== itemName
-            ? cloneTogrutaColor(Array.isArray(previousFrontItem.Color)
-              ? previousFrontItem.Color[0]
-              : previousFrontItem.Color)
-            : undefined;
+        // Only inherit color from an already-worn native hairstyle.
+        // WardrobeFastLoad passes the saved Togruta color array here too;
+        // treating its first entry (white Main) as the old hair color would
+        // overwrite the saved Stripes color while rebuilding the pair.
+        const previousHairFrontColor = previousFrontItem &&
+          previousFrontItem.Asset?.Name !== itemName
+          ? cloneTogrutaColor(Array.isArray(previousFrontItem.Color)
+            ? previousFrontItem.Color[0]
+            : previousFrontItem.Color)
+          : undefined;
         pairingCharacters.add(character);
         let result;
         try {
@@ -673,15 +675,15 @@
       const previousFrontItem = character.Appearance?.find(entry =>
         entry?.Asset?.Group?.Name === "HairFront"
       ) || null;
-      const previousHairFrontColor = groupName === "HairFront" &&
-        assetName === itemName &&
-        (typeof args[0] === "string" || Array.isArray(args[0]))
-        ? cloneTogrutaColor(Array.isArray(args[0]) ? args[0][0] : args[0])
-        : previousFrontItem && previousFrontItem.Asset?.Name !== itemName
-          ? cloneTogrutaColor(Array.isArray(previousFrontItem.Color)
-            ? previousFrontItem.Color[0]
-            : previousFrontItem.Color)
-          : undefined;
+      // Read the inherited color from the previously worn native hair,
+      // never from args[0], which can be the Togruta's saved [Main, Stripes]
+      // array during outfit restoration.
+      const previousHairFrontColor = previousFrontItem &&
+        previousFrontItem.Asset?.Name !== itemName
+        ? cloneTogrutaColor(Array.isArray(previousFrontItem.Color)
+          ? previousFrontItem.Color[0]
+          : previousFrontItem.Color)
+        : undefined;
       pairingCharacters.add(character);
       let result;
       try {
