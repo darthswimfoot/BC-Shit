@@ -3,38 +3,16 @@
   void 0;
   const itemName = "TogrutaHeadTailsSmallFront";
   const backItemName = "TogrutaHeadTailsSmallBack";
-  const textureRoot = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@d940b42230fb9ccc656a6ba37f09f2e38f729897/sprites/";
+  const textureRoot = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@33e53a9ae92e3c4a1cb14b2befe5ba44b392b60e/sprites/";
   const sourceTexture = textureRoot + "togrutaheadtailssmallfront.png";
   const stripeSourceTexture = textureRoot + "togrutaheadtailssmallfrontstripes.png";
   const backSourceTexture = textureRoot + "togrutaheadtailssmallback.png";
   const backStripeSourceTexture = textureRoot + "togrutaheadtailssmallbackstripes.png";
-  // Shift visible pixels 50px right inside the original back canvas. Apply
-  // the identical transform to the back stripe overlay so both layers align.
-  async function alignBackTexture(url) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-    let response;
-    try { response = await fetch(url, { signal: controller.signal }); }
-    finally { clearTimeout(timeoutId); }
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    const bitmap = await createImageBitmap(await response.blob());
-    try {
-      if (bitmap.width !== 300 || bitmap.height !== 500) return url;
-      const canvas = document.createElement("canvas");
-      canvas.width = 300;
-      canvas.height = 500;
-      const context = canvas.getContext("2d");
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(bitmap, 50, 0);
-      return canvas.toDataURL("image/png");
-    } finally { bitmap.close?.(); }
-  }
-  let alignedBackTexture = backSourceTexture;
-  let alignedBackStripeTexture = backStripeSourceTexture;
-  try { alignedBackTexture = await alignBackTexture(backSourceTexture); }
-  catch (error) { void 0; }
-  try { alignedBackStripeTexture = await alignBackTexture(backStripeSourceTexture); }
-  catch (error) { void 0; }
+  // Both updated base textures use the same 300x500 canvas, so their
+  // artwork is already positioned in a shared coordinate space. Do not
+  // apply the legacy 50px back-texture offset.
+  const alignedBackTexture = backSourceTexture;
+  const alignedBackStripeTexture = backStripeSourceTexture;
   if (window.__bcShitHeadTailsInstalled) {
     alert("BC-Shit is already installed for this game session.");
     return;
@@ -551,14 +529,15 @@
               wearPairedAsset(character, itemName, "HairFront");
             }
           } else if (frontName === itemName) {
-            // Preserve the Togruta Main color when falling back to native HairFront1.
+            // Preserve the inherited hair color (now the Togruta Stripes color)
+            // when falling back to native HairFront1.
             const togrutaFront = getWornTogrutaItem(character, "HairFront", itemName);
             const togrutaColors = togrutaFront?.Color;
-            const mainColor = Array.isArray(togrutaColors) ? togrutaColors[0] : togrutaColors;
+            const hairColor = Array.isArray(togrutaColors) ? togrutaColors[1] : togrutaColors;
             wearPairedAsset(character, "HairFront1", "HairFront");
             const fallbackFront = getWornTogrutaItem(character, "HairFront", "HairFront1");
-            if (fallbackFront && mainColor != null) {
-              fallbackFront.Color = mainColor;
+            if (fallbackFront && hairColor != null) {
+              fallbackFront.Color = hairColor;
               if (typeof window.CharacterLoadCanvas === "function") {
                 window.CharacterLoadCanvas(character);
               }
@@ -574,21 +553,21 @@
           const sourceItem = changedGroup === "HairBack" ? pairedBack : pairedFront;
           const targetItem = changedGroup === "HairBack" ? pairedFront : pairedBack;
           let colorsChanged = copyTogrutaColors(sourceItem, targetItem);
-          // Keep the original front-hair Main color on both new assets.
-          // Stripes retain their normal default color.
+          // Togruta have a white Main layer and colored Stripes. Put the
+          // previous native hair color on Stripes for both paired pieces.
           if ((changedGroup === "HairFront" || changedGroup === "HairBack") &&
               previousHairFrontColor != null) {
             for (const pairedItem of [pairedFront, pairedBack]) {
               if (Array.isArray(pairedItem.Color)) {
                 const nextColor = pairedItem.Color.slice();
-                if (nextColor[0] !== previousHairFrontColor) {
-                  nextColor[0] = previousHairFrontColor;
+                if (nextColor[0] !== "#FFFFFF" || nextColor[1] !== previousHairFrontColor) {
+                  nextColor[0] = "#FFFFFF";
+                  nextColor[1] = previousHairFrontColor;
                   pairedItem.Color = nextColor;
                   colorsChanged = true;
                 }
-              } else if (typeof previousHairFrontColor === "string" &&
-                         pairedItem.Color !== previousHairFrontColor) {
-                pairedItem.Color = previousHairFrontColor;
+              } else if (typeof previousHairFrontColor === "string") {
+                pairedItem.Color = ["#FFFFFF", previousHairFrontColor];
                 colorsChanged = true;
               }
             }
