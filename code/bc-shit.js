@@ -8,11 +8,40 @@
   const stripeSourceTexture = textureRoot + "togrutaheadtailssmallfrontstripes.png";
   const backSourceTexture = textureRoot + "togrutaheadtailssmallback.png";
   const backStripeSourceTexture = textureRoot + "togrutaheadtailssmallbackstripes.png";
-  // Both updated base textures use the same 300x500 canvas, so their
-  // artwork is already positioned in a shared coordinate space. Do not
-  // apply the legacy 50px back-texture offset.
-  const alignedBackTexture = backSourceTexture;
-  const alignedBackStripeTexture = backStripeSourceTexture;
+  // All four textures share a 300x500 canvas, but the new artwork is
+  // offset within that canvas: move the front 50px left and up, and the
+  // back 50px right. Apply identical transforms to each stripe overlay.
+  async function shiftTexture(url, offsetX, offsetY) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    let response;
+    try { response = await fetch(url, { signal: controller.signal }); }
+    finally { clearTimeout(timeoutId); }
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const bitmap = await createImageBitmap(await response.blob());
+    try {
+      if (bitmap.width !== 300 || bitmap.height !== 500) return url;
+      const canvas = document.createElement("canvas");
+      canvas.width = 300;
+      canvas.height = 500;
+      const context = canvas.getContext("2d");
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, offsetX, offsetY);
+      return canvas.toDataURL("image/png");
+    } finally { bitmap.close?.(); }
+  }
+  let alignedFrontTexture = sourceTexture;
+  let alignedFrontStripeTexture = stripeSourceTexture;
+  let alignedBackTexture = backSourceTexture;
+  let alignedBackStripeTexture = backStripeSourceTexture;
+  try { alignedFrontTexture = await shiftTexture(sourceTexture, -50, -50); }
+  catch (error) { void 0; }
+  try { alignedFrontStripeTexture = await shiftTexture(stripeSourceTexture, -50, -50); }
+  catch (error) { void 0; }
+  try { alignedBackTexture = await shiftTexture(backSourceTexture, 50, 0); }
+  catch (error) { void 0; }
+  try { alignedBackStripeTexture = await shiftTexture(backStripeSourceTexture, 50, 0); }
+  catch (error) { void 0; }
   if (window.__bcShitHeadTailsInstalled) {
     alert("BC-Shit is already installed for this game session.");
     return;
@@ -78,7 +107,7 @@
     // Compare case-insensitively so the first uncached request is redirected too.
     const lowerPath = path.toLowerCase();
     if (lowerPath.includes(itemName.toLowerCase())) {
-      return lowerPath.includes("stripes") ? stripeSourceTexture : sourceTexture;
+      return lowerPath.includes("stripes") ? alignedFrontStripeTexture : alignedFrontTexture;
     }
     if (lowerPath.includes(backItemName.toLowerCase())) {
       return lowerPath.includes("stripes") ? alignedBackStripeTexture : alignedBackTexture;
@@ -243,12 +272,12 @@
   // ImageBitmaps, while GLDrawImageCache stores GL texture data.
   void 0;
   await Promise.all([
-    preloadGameCache("DrawImageCache", sourceTexture),
-    preloadGameCache("DrawImageCache", stripeSourceTexture),
+    preloadGameCache("DrawImageCache", alignedFrontTexture),
+    preloadGameCache("DrawImageCache", alignedFrontStripeTexture),
     preloadGameCache("DrawImageCache", alignedBackTexture),
     preloadGameCache("DrawImageCache", alignedBackStripeTexture),
-    preloadGameCache("GLDrawImageCache", sourceTexture),
-    preloadGameCache("GLDrawImageCache", stripeSourceTexture),
+    preloadGameCache("GLDrawImageCache", alignedFrontTexture),
+    preloadGameCache("GLDrawImageCache", alignedFrontStripeTexture),
     preloadGameCache("GLDrawImageCache", alignedBackTexture),
     preloadGameCache("GLDrawImageCache", alignedBackStripeTexture)
   ]);
