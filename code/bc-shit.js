@@ -89,6 +89,28 @@
   console.groupEnd();
 
   const restores = [];
+  // Eyes1 borrows Eyes14's native layer structure, but the game builds layer
+  // localization keys from the owning asset name. Eyes14's labels therefore
+  // do not exist for Eyes1 (for example, EyesEyes11). Supply labels for the
+  // five custom channels without changing localization for any other asset.
+  const eyeLayerLabels = {
+    EyesEyes11: "Eyeball",
+    EyesEyes12: "Retina",
+    EyesEyes13: "Eyepupil",
+    EyesEyes15: "Shine",
+    EyesEyes16: "Eyelids",
+  };
+  if (typeof window.TextGet === "function") {
+    const originalTextGet = window.TextGet;
+    window.TextGet = function (...args) {
+      if (String(args[0] || "").toLowerCase() === "layernames.csv") {
+        const label = eyeLayerLabels[String(args[1] || "")];
+        if (label) return label;
+      }
+      return originalTextGet.apply(this, args);
+    };
+    restores.push(() => { window.TextGet = originalTextGet; });
+  }
   // Experimental Eyes1-only split. Eyes2 is deliberately untouched until its
   // matching right-eye sprites are supplied.
   const eyeSplit = (() => {
@@ -246,7 +268,7 @@
     // Compare case-insensitively so the first uncached request is redirected too.
     const lowerPath = path.toLowerCase();
     if (eyeSplit.enabled && lowerPath.includes("/eyes/") && !lowerPath.includes("/eyes2/")) {
-      const layerMatch = lowerPath.match(/eyes1[_-](1|2|3|5|6)(?:_[^/]+)?\\.png$/i);
+      const layerMatch = lowerPath.match(/eyes1[_-](1|2|3|5|6)(?:_[^/]+)?\.png$/i);
       if (layerMatch) {
         const spriteRoot = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@9f0d953fa9e741b4c7bdf84bd27717ee5164eb19/sprites/Eyes/";
         const spriteByLayer = {
