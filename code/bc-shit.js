@@ -778,10 +778,33 @@
     const hasHypnoticOption = (item, expected) => {
       const values = readHypnoticPropertyValues(item?.Property);
       const serialized = normalizeHypnoticValue(JSON.stringify(item?.Property ?? {}));
-      return expected.some(option => {
-        const normalized = normalizeHypnoticValue(option);
-        return values.includes(normalized) || serialized.includes(normalized);
-      });
+      const expectedValues = expected.map(normalizeHypnoticValue);
+      if (expectedValues.some(option => values.includes(option) || serialized.includes(option))) {
+        return true;
+      }
+
+      // Modular item selections are stored as numeric TypeRecord indices, not
+      // their visible labels. Resolve the selected index against the game's
+      // own extended-item definition so this remains correct if the option
+      // order or TypeRecord key differs between assets.
+      const definitions = window.AssetFemale3DCGExtended;
+      const assetName = item?.Asset?.Name;
+      const definition = definitions?.[assetName] ||
+        definitions?.[normalizeHypnoticValue(assetName)];
+      const modules = Array.isArray(definition?.Modules) ? definition.Modules : [];
+      const typeRecord = item?.Property?.TypeRecord || {};
+      for (const module of modules) {
+        const key = module?.Key;
+        if (!key || !Array.isArray(module.Options)) continue;
+        const selected = typeRecord[key];
+        if (selected == null) continue;
+        const index = Number(selected);
+        if (!Number.isInteger(index)) continue;
+        const option = module.Options[index];
+        const optionName = normalizeHypnoticValue(option?.Name);
+        if (expectedValues.includes(optionName)) return true;
+      }
+      return false;
     };
     const hasHypnoticConfiguration = character => {
       for (const item of character?.Appearance || []) {
@@ -792,10 +815,10 @@
 
         if (assetName === "hypnoticvisor" || assetName === "fu") return true;
         // Cybertech gas mask option is recognized in both supported head slots.
-        const isCybertechGasMask =
-          (assetName.includes("cybertech") && assetName.includes("gasmask")) ||
-          assetName === "cybertechmask" || assetName === "ctgasmask";
-        if (headOrEyes && isCybertechGasMask &&
+        // Match the CT/Cybertech gas mask by its actual gas-mask asset name,
+        // then resolve the selected "Hypnosis Program" option from its live
+        // extended definition rather than assuming a particular TypeRecord key.
+        if (headOrEyes && assetName.includes("gasmask") &&
             hasHypnoticOption(item, ["Hypnosis Program", "HypnosisProgram"])) return true;
         // R133 DroneMask modular Eyes option: e2 is "Spirals".
         if (headOrEyes && assetName === "dronemask" && Number(typeRecord.e) === 2) return true;
@@ -847,9 +870,14 @@
       const wasActive = hypnoticConditionState.get(character) === true;
       hypnoticConditionState.set(character, active);
       if (active && !wasActive) {
-        // Appearance changes are previews until the player confirms the
-        // wardrobe. Defer the dialogue until R133 returns to the room screen.
-        if (window.CurrentScreen === "Appearance") {
+        // Do not replace an open extended-item/wardrobe submenu. The game
+        // exits these through DialogChangeMode or DialogLeave; reopen the
+        // hypnotized NPC's dialogue only after that native transition.
+        const inWardrobe = typeof window.DialogIsInWardrobe === "function" &&
+          window.DialogIsInWardrobe();
+        const dialogSubmenuOpen = window.CurrentCharacter === character &&
+          window.DialogMenuMode != null && window.DialogMenuMode !== "dialog";
+        if (window.CurrentScreen === "Appearance" || inWardrobe || dialogSubmenuOpen) {
           hypnoticDialogueDeferred.add(character);
         } else {
           openHypnoticDialogue(character);
@@ -894,6 +922,39 @@
           arg && typeof arg === "object" && Array.isArray(arg.Appearance)
         ) || window.CharacterAppearanceSelection || window.CurrentCharacter;
         if (character) checkHypnoticConfiguration(character);
+        return result;
+      };
+    }
+
+    const originalHypnoticDialogChangeMode =
+      typeof window.DialogChangeMode === "function" ? window.DialogChangeMode : null;
+    const originalHypnoticDialogLeave =
+      typeof window.DialogLeave === "function" ? window.DialogLeave : null;
+    const resumeDeferredHypnoticDialogue = character => {
+      if (!character || !hypnoticDialogueDeferred.has(character)) return;
+      hypnoticDialogueDeferred.delete(character);
+      setTimeout(() => {
+        if (hasHypnoticConfiguration(character)) {
+          hypnoticConditionState.set(character, true);
+          openHypnoticDialogue(character);
+        } else {
+          hypnoticConditionState.set(character, false);
+        }
+      }, 0);
+    };
+    if (originalHypnoticDialogChangeMode) {
+      window.DialogChangeMode = function (mode, ...args) {
+        const character = window.CurrentCharacter;
+        const result = originalHypnoticDialogChangeMode.apply(this, [mode, ...args]);
+        if (mode === "dialog") resumeDeferredHypnoticDialogue(character);
+        return result;
+      };
+    }
+    if (originalHypnoticDialogLeave) {
+      window.DialogLeave = function (...args) {
+        const character = window.CurrentCharacter;
+        const result = originalHypnoticDialogLeave.apply(this, args);
+        resumeDeferredHypnoticDialogue(character);
         return result;
       };
     }
@@ -962,6 +1023,12 @@
       clearInterval(hypnoticPollId);
       window.DialogIntro = originalHypnoticDialogIntro;
       window.CharacterSetCurrent = originalHypnoticCharacterSetCurrent;
+      if (originalHypnoticDialogChangeMode) {
+        window.DialogChangeMode = originalHypnoticDialogChangeMode;
+      }
+      if (originalHypnoticDialogLeave) {
+        window.DialogLeave = originalHypnoticDialogLeave;
+      }
       if (originalHypnoticAppearanceReady) {
         window.CharacterAppearanceReady = originalHypnoticAppearanceReady;
       }
