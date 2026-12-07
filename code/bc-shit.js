@@ -1005,7 +1005,18 @@
         window.alert("Enter a whole number from 0 to 36500. No changes were saved.");
         return;
       }
+      const dayAdjustment = (newDays - days) * 86400000;
       window.NPCEventAdd(npc, "PrivateRoomEntry", now - newDays * 86400000);
+
+      // Keep relationship milestones aligned with the adjusted time together.
+      // Only shift events that actually exist; unrelated NPC history is untouched.
+      if (dayAdjustment !== 0) {
+        for (const eventName of ["NPCCollaring", "PlayerCollaring", "Girlfriend", "Fiancee", "Wife"]) {
+          const eventTime = Number(window.NPCEventGet(npc, eventName));
+          if (eventTime > 0) window.NPCEventAdd(npc, eventName, eventTime - dayAdjustment);
+        }
+      }
+
       for (const change of changes) window.NPCTraitSet(npc, change.name, change.value);
       npc.Love = relation;
       if (typeof window.NPCTraitDialog === "function") window.NPCTraitDialog(npc);
