@@ -775,23 +775,19 @@
         const assetName = normalizeHypnoticValue(item?.Asset?.Name);
         const groupName = normalizeHypnoticValue(item?.Asset?.Group?.Name);
         const headOrEyes = ["head", "eyes", "itemhead", "itemeyes"].includes(groupName);
-        const property = item?.Property || {};
+        const typeRecord = item?.Property?.TypeRecord || {};
 
         if (assetName === "hypnoticvisor" || assetName === "fu") return true;
+        // Cybertech gas mask option is not confirmed against the R133 asset
+        // definition yet; keep the visible option check isolated to its slots.
         if (headOrEyes && assetName === "cybertechgasmask" &&
             hasHypnoticOption(item, ["Hypnosis Program", "HypnosisProgram"])) return true;
-        // DroneMask stores its eye selection as an extended-item option;
-        // the visible choice is "Open with Spirals".
-        if (headOrEyes && assetName === "dronemask" &&
-            hasHypnoticOption(item, ["Spirals"])) return true;
-        // R133 stores the VR headset background option as
-        // Property.CustomBlindBackground = "HypnoticSpiral".
-        if (assetName === "interactivevrheadset" &&
-            normalizeHypnoticValue(property.CustomBlindBackground).includes("hypnoticspiral")) return true;
-        // Techno Helmet's visor option uses an internal option value.
-        if (assetName === "technohelmet1" &&
-            (hasHypnoticOption(item, ["Hypnotic Visor", "HypnoticVisor", "Hypnotic", "v5"]) ||
-             normalizeHypnoticValue(property.CustomBlindBackground).includes("hypnospiral2"))) return true;
+        // R133 DroneMask modular Eyes option: e2 is "Spirals".
+        if (headOrEyes && assetName === "dronemask" && Number(typeRecord.e) === 2) return true;
+        // R133 InteractiveVRHeadset modular Background option: b5 is HypnoticSpiral.
+        if (assetName === "interactivevrheadset" && Number(typeRecord.b) === 5) return true;
+        // R133 TechnoHelmet1 modular Visor option: v5 is Hypnotic Visor.
+        if (assetName === "technohelmet1" && Number(typeRecord.v) === 5) return true;
       }
       return false;
     };
