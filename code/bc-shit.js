@@ -1953,10 +1953,20 @@
     if (originalDialogFind && !window.__bcShitPronounDialogWrapped) {
       window.DialogFind = function (character, ...args) {
         const result = originalDialogFind.call(this, character, ...args);
-        if (result && typeof result === "object" && character && character !== window.Player) {
-          addonAdjustDialogEntry(
-            result, addonCharacterIsMale(character), addonCharacterIsMale(window.Player)
-          );
+        if (character && character !== window.Player) {
+          const npcMale = addonCharacterIsMale(character);
+          const playerMale = addonCharacterIsMale(window.Player);
+          // DialogFind commonly returns a single resolved CSV string, not an
+          // entry object. Transform that string directly; object results are
+          // retained for dialog formats that return structured entries.
+          if (typeof result === "string") {
+            return addonReplacePlayerTitle(
+              addonReplaceGenderedPronouns(result, npcMale), playerMale
+            );
+          }
+          if (result && typeof result === "object") {
+            addonAdjustDialogEntry(result, npcMale, playerMale);
+          }
         }
         return result;
       };
