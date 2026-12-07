@@ -957,6 +957,19 @@
           hypnoticConditionState.set(character, false);
           return;
         }
+
+        // If the NPC is already selected inside an extended-item screen,
+        // leave that screen through Bondage Club's canonical exit function.
+        // DialogLeaveFocusItem performs the screen cleanup and lets Dialog
+        // rebuild its menu; changing DialogMenuMode alone leaves stale focus
+        // state behind and can strand the player in the item submenu.
+        if (window.CurrentCharacter === character &&
+            window.DialogMenuMode != null && window.DialogMenuMode !== "dialog" &&
+            window.DialogFocusItem &&
+            typeof window.DialogLeaveFocusItem === "function") {
+          window.DialogLeaveFocusItem();
+        }
+
         hypnoticDialoguePending.add(character);
         logHypnoticCharacterState(character, "before-character-set-current", {
           pendingIntro: true
@@ -966,10 +979,6 @@
           pendingIntro: hypnoticDialoguePending.has(character)
         });
         if (window.CurrentCharacter === character) {
-          // CharacterSetCurrent can leave an existing NPC in the "items"
-          // submenu when the target was already selected. Explicitly return
-          // to the dialogue mode so the hypnosis intro is followed by its
-          // dialogue choices rather than leaving the inventory menu active.
           if (window.DialogMenuMode !== "dialog" &&
               typeof window.DialogChangeMode === "function") {
             window.DialogChangeMode("dialog");
@@ -994,15 +1003,13 @@
       });
       hypnoticConditionState.set(character, active);
       if (active && !wasActive) {
-        // Do not replace an open extended-item/wardrobe submenu. The game
-        // exits these through DialogChangeMode or DialogLeave; reopen the
-        // hypnotized NPC's dialogue only after that native transition.
-        const inWardrobe = typeof window.DialogIsInWardrobe === "function" &&
-          window.DialogIsInWardrobe();
-        const dialogSubmenuOpen = window.CurrentCharacter === character &&
-          window.DialogMenuMode != null && window.DialogMenuMode !== "dialog";
-        if (window.CurrentScreen === "Appearance" || inWardrobe || dialogSubmenuOpen) {
-          hypnoticDialogueDeferred.add(character);
+        // A newly activated hypnosis setting must interrupt the editor too.
+        // Finish the appearance editor through its native Ready handler; its
+        // wrapper below opens the dialogue once the screen transition ends.
+        if (window.CurrentScreen === "Appearance" &&
+            window.CharacterAppearanceSelection === character &&
+            typeof window.CharacterAppearanceReady === "function") {
+          window.CharacterAppearanceReady(character);
         } else {
           openHypnoticDialogue(character);
         }
