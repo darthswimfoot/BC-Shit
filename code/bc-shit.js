@@ -1942,9 +1942,9 @@
           const npcMale = addonCharacterIsMale(character);
           const player = window.Player;
           const playerFamily = typeof player?.AssetFamily === "string" ? player.AssetFamily : "";
-          const playerMale = /Male/i.test(playerFamily)
+          const playerMale = /^Male/i.test(playerFamily)
             ? true
-            : /Female/i.test(playerFamily)
+            : /^Female/i.test(playerFamily)
               ? false
               : addonCharacterIsMale(player);
           for (const line of character.Dialog) {
