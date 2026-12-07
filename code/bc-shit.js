@@ -409,6 +409,17 @@
             (key.includes(itemName) || key === "HairFront" + itemName ||
              key === "AssetHairFront" + itemName)) return "Togruta Small";
         if (typeof key === "string" && (key.includes(backItemName) || key === "HairBack" + backItemName || key === "AssetHairBack" + backItemName)) return "Togruta Small";
+        // The multiplayer chat-mode selector owns this key in Text_ChatSelect.csv.
+        // Resolve it against that screen's cache explicitly in case TextGet is
+        // called while the active screen is still the login screen.
+        if (key === "FemaleOnlyChat" && typeof window.TextGetInScope === "function") {
+          try {
+            const scopedText = window.TextGetInScope("ChatSelect", key);
+            if (typeof scopedText === "string" && !scopedText.startsWith("MISSING TEXT IN")) {
+              return scopedText;
+            }
+          } catch {}
+        }
         return originalTextGet.call(this, key, ...args);
       };
     }
