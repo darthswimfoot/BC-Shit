@@ -733,6 +733,69 @@
     });
   }
 
+  // First hypnosis-visor prototype: when the HypnoticVisor is newly equipped
+  // on the NPC currently being interacted with, show a one-time NPC dialogue line.
+  // DialogIntro(C) is the game's native source for the NPC's intro text.
+  if (typeof window.InventoryWear === "function" &&
+      typeof window.DialogIntro === "function" &&
+      !window.__bcShitHypnoticVisorDialogueInstalled) {
+    const originalHypnoticVisorInventoryWear = window.InventoryWear;
+    const originalHypnoticVisorDialogIntro = window.DialogIntro;
+    const hypnoticVisorDialoguePending = new WeakSet();
+
+    window.InventoryWear = function (character, assetName, groupName, ...args) {
+      const previousItem = character?.Appearance?.find(item =>
+        item?.Asset?.Group?.Name === groupName
+      );
+      const previousAssetName = previousItem?.Asset?.Name || null;
+      const result = originalHypnoticVisorInventoryWear.apply(this, [
+        character, assetName, groupName, ...args
+      ]);
+
+      const equippedItem = character?.Appearance?.find(item =>
+        item?.Asset?.Group?.Name === groupName
+      );
+      if (character && character !== window.Player && character.ID !== 0 &&
+          assetName === "HypnoticVisor" && previousAssetName !== "HypnoticVisor" &&
+          equippedItem?.Asset?.Name === "HypnoticVisor" &&
+          window.CurrentCharacter === character) {
+        // Wait until the game's equip handler has finished changing dialog mode.
+        queueMicrotask(() => {
+          if (window.CurrentCharacter !== character ||
+              !character.Appearance?.some(item => item?.Asset?.Name === "HypnoticVisor")) return;
+          hypnoticVisorDialoguePending.add(character);
+          if (typeof window.DialogChangeMode === "function") {
+            window.DialogChangeMode("dialog");
+          } else {
+            window.DialogMenuMode = "dialog";
+            window.DialogMenuMapping?.dialog?.Reload?.(null, null, { reset: true });
+          }
+          // If the dialog menu was already active, explicitly refresh it so
+          // the pending intro is rendered immediately.
+          if (window.DialogMenuMode === "dialog") {
+            window.DialogMenuMapping?.dialog?.Reload?.(null, null, { reset: true });
+          }
+        });
+      }
+      return result;
+    };
+
+    window.DialogIntro = function (character, ...args) {
+      if (character && hypnoticVisorDialoguePending.has(character)) {
+        hypnoticVisorDialoguePending.delete(character);
+        return "Something.";
+      }
+      return originalHypnoticVisorDialogIntro.apply(this, [character, ...args]);
+    };
+
+    window.__bcShitHypnoticVisorDialogueInstalled = true;
+    restores.push(() => {
+      window.InventoryWear = originalHypnoticVisorInventoryWear;
+      window.DialogIntro = originalHypnoticVisorDialogIntro;
+      delete window.__bcShitHypnoticVisorDialogueInstalled;
+    });
+  }
+
   // Treat the Togruta front and back pieces as one visual unit. If a worn
   // restraint hides either hair group, hide the matching Togruta piece too.
   // Other hair assets retain the game's normal visibility behavior.
