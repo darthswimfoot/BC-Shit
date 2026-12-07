@@ -783,8 +783,11 @@
         if (headOrEyes && assetName === "dronemask" &&
             hasHypnoticOption(item, ["Spirals"])) return true;
         // The display name "VR Headset" is InteractiveVRHeadset internally.
+        // The VR headset's Trance choice is its character background, not
+        // necessarily an item Property field in R133.
         if (assetName === "interactivevrheadset" &&
-            hasHypnoticOption(item, ["Trance"])) return true;
+            (hasHypnoticOption(item, ["Trance"]) ||
+             normalizeHypnoticValue(character.Background).includes("trance"))) return true;
         // Techno Helmet's current asset ID includes its variant suffix.
         if (assetName === "technohelmet1" &&
             hasHypnoticOption(item, ["Hypnotic Visor"])) return true;
@@ -882,9 +885,15 @@
     };
     document.addEventListener("click", hypnoticAppearanceClick, true);
 
+    // R133's extended-item controls can update character data without calling
+    // the legacy setters or producing a bubbling DOM click. Poll the active
+    // appearance targets so those direct mutations are detected as well.
+    const hypnoticPollId = setInterval(scanHypnoticCharacters, 250);
+
     window.__bcShitHypnoticVisorDialogueInstalled = true;
     restores.push(() => {
       document.removeEventListener("click", hypnoticAppearanceClick, true);
+      clearInterval(hypnoticPollId);
       window.DialogIntro = originalHypnoticDialogIntro;
       window.CharacterSetCurrent = originalHypnoticCharacterSetCurrent;
       if (originalHypnoticCharacterRefreshDialog) {
