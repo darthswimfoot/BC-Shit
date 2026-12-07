@@ -767,11 +767,8 @@
       return found;
     };
     const hasHypnoticOption = (item, expected) => {
-      const values = readHypnoticPropertyValues(item?.Property);
-      return expected.some(option => {
-        const wanted = normalizeHypnoticValue(option);
-        return values.some(value => value.includes(wanted) || wanted.includes(value));
-      });
+      const values = readHypnoticPropertyValues(item?.Property).filter(Boolean);
+      return expected.some(option => values.includes(normalizeHypnoticValue(option)));
     };
     const hasHypnoticConfiguration = character => {
       for (const item of character?.Appearance || []) {
@@ -786,7 +783,7 @@
         // DroneMask stores its eye selection as an extended-item option;
         // the visible choice is "Open with Spirals".
         if (headOrEyes && assetName === "dronemask" &&
-            hasHypnoticOption(item, ["Spirals", "e2"])) return true;
+            hasHypnoticOption(item, ["Spirals"])) return true;
         // R133 stores the VR headset background option as
         // Property.CustomBlindBackground = "HypnoticSpiral".
         if (assetName === "interactivevrheadset" &&
