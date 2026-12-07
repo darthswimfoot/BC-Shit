@@ -841,6 +841,92 @@
       return false;
     };
 
+    // Temporary, change-triggered diagnostics for the hypnosis trigger.
+    // These logs observe the live game state; they do not alter detection or dialogue behavior.
+    const hypnoticDebugSignatures = new WeakMap();
+    const logHypnoticDebug = (character, stage, details) => {
+      if (!character || typeof character !== "object") return;
+      let stages = hypnoticDebugSignatures.get(character);
+      if (!stages) {
+        stages = new Map();
+        hypnoticDebugSignatures.set(character, stages);
+      }
+      let signature;
+      try {
+        signature = JSON.stringify(details);
+      } catch {
+        signature = String(details);
+      }
+      if (stages.get(stage) === signature) return;
+      stages.set(stage, signature);
+      console.info("[BC-Shit Hypnosis Debug]", stage, details);
+    };
+    const getCybertechDebugItems = character =>
+      (character?.Appearance || []).filter(item => {
+        const name = normalizeHypnoticValue(item?.Asset?.Name);
+        return name.includes("cybertech") || name.includes("gasmask");
+      }).map(item => {
+        const assetName = item?.Asset?.Name;
+        const normalizedAssetName = normalizeHypnoticValue(assetName);
+        const definitions = window.AssetFemale3DCGExtended;
+        const definition = definitions?.[assetName] ||
+          Object.entries(definitions || {}).find(([name]) =>
+            normalizeHypnoticValue(name) === normalizedAssetName
+          )?.[1];
+        const rawModules = definition?.Modules;
+        const modules = Array.isArray(rawModules)
+          ? rawModules.map((module, index) => ({ ...module, Key: module?.Key ?? String(index) }))
+          : rawModules && typeof rawModules === "object"
+            ? Object.entries(rawModules).map(([key, module]) => ({
+                ...module, Key: module?.Key ?? key
+              }))
+            : [];
+        const property = item?.Property || {};
+        const type = String(property.Type ?? "");
+        const typeRecord = property.TypeRecord || {};
+        return {
+          assetName,
+          groupName: item?.Asset?.Group?.Name ?? null,
+          property: {
+            Type: property.Type ?? null,
+            TypeRecord: typeRecord,
+            Color: property.Color ?? null,
+            Effect: property.Effect ?? null
+          },
+          extendedDefinitionFound: !!definition,
+          modules: modules.map(module => {
+            const key = String(module?.Key ?? "");
+            const options = Array.isArray(module?.Options) ? module.Options : [];
+            let selectedIndex = null;
+            if (Object.prototype.hasOwnProperty.call(typeRecord, key)) {
+              selectedIndex = Number(typeRecord[key]);
+            } else {
+              const match = key ? type.match(new RegExp(key + "(\\d+)")) : null;
+              if (match) selectedIndex = Number(match[1]);
+            }
+            return {
+              key,
+              name: module?.Name ?? null,
+              selectedIndex,
+              selectedOption: Number.isInteger(selectedIndex) ? options[selectedIndex] ?? null : null,
+              options
+            };
+          })
+        };
+      });
+    const logHypnoticCharacterState = (character, stage, extra = {}) => {
+      logHypnoticDebug(character, stage, {
+        characterName: character?.Name ?? null,
+        isCurrentCharacter: window.CurrentCharacter === character,
+        currentCharacterName: window.CurrentCharacter?.Name ?? null,
+        currentScreen: window.CurrentScreen ?? null,
+        dialogMenuMode: window.DialogMenuMode ?? null,
+        hasHypnoticConfiguration: hasHypnoticConfiguration(character),
+        cybertechItems: getCybertechDebugItems(character),
+        ...extra
+      });
+    };
+
     const hypnoticCharacters = () => {
       const found = new Set();
       const add = character => {
@@ -861,14 +947,24 @@
       if (!character || character === window.Player ||
           hypnoticDialogueCheckQueued.has(character)) return;
       hypnoticDialogueCheckQueued.add(character);
+      logHypnoticCharacterState(character, "dialogue-open-queued");
       queueMicrotask(() => {
         hypnoticDialogueCheckQueued.delete(character);
         if (!hasHypnoticConfiguration(character)) {
+          logHypnoticCharacterState(character, "dialogue-open-aborted", {
+            reason: "configuration-no-longer-active"
+          });
           hypnoticConditionState.set(character, false);
           return;
         }
         hypnoticDialoguePending.add(character);
+        logHypnoticCharacterState(character, "before-character-set-current", {
+          pendingIntro: true
+        });
         originalHypnoticCharacterSetCurrent.call(window, character);
+        logHypnoticCharacterState(character, "after-character-set-current", {
+          pendingIntro: hypnoticDialoguePending.has(character)
+        });
         if (window.CurrentCharacter === character) {
           // CharacterSetCurrent can leave an existing NPC in the "items"
           // submenu when the target was already selected. Explicitly return
@@ -881,6 +977,9 @@
           if (originalHypnoticCharacterRefreshDialog) {
             originalHypnoticCharacterRefreshDialog.call(window, character);
           }
+          logHypnoticCharacterState(character, "after-dialog-refresh", {
+            pendingIntro: hypnoticDialoguePending.has(character)
+          });
         }
       });
     };
@@ -889,6 +988,10 @@
       if (!character || character === window.Player) return;
       const active = hasHypnoticConfiguration(character);
       const wasActive = hypnoticConditionState.get(character) === true;
+      logHypnoticCharacterState(character, "configuration-scan", {
+        active,
+        wasActive
+      });
       hypnoticConditionState.set(character, active);
       if (active && !wasActive) {
         // Do not replace an open extended-item/wardrobe submenu. The game
@@ -917,8 +1020,18 @@
     window.DialogIntro = function (...args) {
       const character = args[0] || window.CurrentCharacter;
       if (character && hypnoticDialoguePending.has(character)) {
+        logHypnoticCharacterState(character, "dialog-intro-intercepted", {
+          args,
+          pendingIntro: true
+        });
         hypnoticDialoguePending.delete(character);
         return "Something.";
+      }
+      if (character) {
+        logHypnoticCharacterState(character, "dialog-intro-normal", {
+          pendingIntro: false,
+          args
+        });
       }
       return originalHypnoticDialogIntro.apply(this, args);
     };
@@ -966,7 +1079,13 @@
     if (originalHypnoticDialogChangeMode) {
       window.DialogChangeMode = function (mode, ...args) {
         const character = window.CurrentCharacter;
+        if (character) {
+          logHypnoticCharacterState(character, "dialog-change-mode-before", { requestedMode: mode });
+        }
         const result = originalHypnoticDialogChangeMode.apply(this, [mode, ...args]);
+        if (character) {
+          logHypnoticCharacterState(character, "dialog-change-mode-after", { requestedMode: mode });
+        }
         // ModularItemSetType exits through DialogLeaveFocusItem, which
         // returns the menu to "items" rather than "dialog" in R133.
         if (mode === "items" || mode === "dialog") {
