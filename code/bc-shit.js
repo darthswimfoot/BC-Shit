@@ -1910,11 +1910,11 @@
       if (typeof value !== "string") return value;
       let result = value
         // Native dialog tags: TargetCharacter is the NPC being addressed.
-        .replace(/\b(She|she)\b/g, "DialogCharacterSubject")
-        .replace(/\b(Herself|herself)\b/g, "DialogCharacterSelf")
-        .replace(/\b(Hers|hers)\b/g, "DialogCharacterPossessive")
-        .replace(/\b(Her|her)(?=\s+[a-z])/g, "DialogCharacterPossessive")
-        .replace(/\b(Her|her)\b/g, "DialogCharacterObject");
+        .replace(/\b(She|she)\b/g, "DialogueCharacterSubject")
+        .replace(/\b(Herself|herself)\b/g, "DialogueCharacterSelf")
+        .replace(/\b(Hers|hers)\b/g, "DialogueCharacterPossessive")
+        .replace(/\b(Her|her)(?=\s+[a-z])/g, "DialogueCharacterPossessive")
+        .replace(/\b(Her|her)\b/g, "DialogueCharacterObject");
       if (npcMale) {
         result = result
           .replace(/\b(girl|Girl|GIRL)\b/g, match => match === "Girl" ? "Boy" : match === "GIRL" ? "BOY" : "boy")
