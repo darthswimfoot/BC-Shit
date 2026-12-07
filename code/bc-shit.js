@@ -1896,6 +1896,10 @@
       ? window.CharacterAppearanceSetItem : null;
     const originalCharacterOnlineRefresh = typeof window.CharacterOnlineRefresh === "function"
       ? window.CharacterOnlineRefresh : null;
+    const originalCharacterAppearanceReady = typeof window.CharacterAppearanceReady === "function"
+      ? window.CharacterAppearanceReady : null;
+    const originalCharacterAppearanceExit = typeof window.CharacterAppearanceExit === "function"
+      ? window.CharacterAppearanceExit : null;
     const originalManagementRun = typeof window.ManagementRun === "function" ? window.ManagementRun : null;
 
     // CharacterDialogSubstitution is the game's actual NPC dialog placeholder
@@ -1949,7 +1953,10 @@
           const npcMale = addonCharacterIsMale(character);
           // The player's body model is not a reliable gender indicator;
           // use the selected Pronouns appearance asset instead.
-          const playerMale = addonCharacterIsMale(window.Player);
+          const selection = window.CurrentModule === "Character" && window.CurrentScreen === "Appearance"
+            ? window.CharacterAppearanceSelection : null;
+          const playerCharacter = selection && selection.ID === 0 ? selection : window.Player;
+          const playerMale = addonCharacterIsMale(playerCharacter);
           for (const line of character.Dialog) {
             if (!line || typeof line !== "object") continue;
             let originalText = addonNpcDialogOriginalText.get(line);
@@ -1974,43 +1981,64 @@
       window.__bcShitNpcDialogSubstitutionWrapped = true;
     }
 
-    // Pronouns are changed through CharacterAppearanceSetItem in the
-    // customization screen. Re-run the active NPC's dialog substitution as
-    // soon as the player selects a different Pronouns asset.
+    // The appearance editor can operate on CharacterAppearanceSelection rather
+    // than the Player object, so refresh based on the selected player character
+    // and rebuild every cached NPC dialog, not only CurrentCharacter.
+    const addonRefreshNpcDialogs = () => {
+      if (typeof window.CharacterDialogSubstitution !== "function") return;
+      const candidates = new Set();
+      const addCandidate = character => {
+        if (character && character !== window.Player && character.ID !== 0 &&
+            Array.isArray(character.Dialog)) candidates.add(character);
+      };
+      if (Array.isArray(window.Character)) window.Character.forEach(addCandidate);
+      if (Array.isArray(window.PrivateCharacter)) window.PrivateCharacter.forEach(addCandidate);
+      addCandidate(window.CurrentCharacter);
+      for (const npc of candidates) window.CharacterDialogSubstitution(npc);
+    };
+
+    // Selecting a pronoun can happen on the temporary appearance selection
+    // object. Check both the real player and the current selection.
     if (originalCharacterAppearanceSetItem && !window.__bcShitNpcDialogPronounsRefreshWrapped) {
       window.CharacterAppearanceSetItem = function (character, group, ...args) {
         const result = originalCharacterAppearanceSetItem.apply(this, [character, group, ...args]);
         const groupName = typeof group === "string" ? group : group?.Name;
-        if (character === window.Player && groupName === "Pronouns") {
-          const activeNpc = window.CurrentCharacter;
-          if (activeNpc && activeNpc !== window.Player && Array.isArray(activeNpc.Dialog) &&
-              typeof window.CharacterDialogSubstitution === "function") {
-            window.CharacterDialogSubstitution(activeNpc);
-          }
-        }
+        const isPlayerSelection = character === window.Player ||
+          (character && character.ID === 0 && character === window.CharacterAppearanceSelection);
+        if (isPlayerSelection && groupName === "Pronouns") addonRefreshNpcDialogs();
         return result;
       };
       window.__bcShitNpcDialogPronounsRefreshWrapped = true;
     }
 
-    // The authoritative appearance change arrives through CharacterOnlineRefresh.
-    // Bondage Club reloads the player's own dialog there, but existing NPC dialog
-    // lines remain cached. Detect the actual old/new Pronouns asset and re-run
-    // the NPC substitution after the server has applied the new appearance.
+    // The appearance screen's confirmation/exit functions are the reliable
+    // boundary: the selected appearance has been committed or restored here.
+    if (originalCharacterAppearanceReady && !window.__bcShitNpcDialogAppearanceReadyWrapped) {
+      window.CharacterAppearanceReady = function (...args) {
+        const result = originalCharacterAppearanceReady.apply(this, args);
+        addonRefreshNpcDialogs();
+        return result;
+      };
+      window.__bcShitNpcDialogAppearanceReadyWrapped = true;
+    }
+    if (originalCharacterAppearanceExit && !window.__bcShitNpcDialogAppearanceExitWrapped) {
+      window.CharacterAppearanceExit = function (...args) {
+        const result = originalCharacterAppearanceExit.apply(this, args);
+        addonRefreshNpcDialogs();
+        return result;
+      };
+      window.__bcShitNpcDialogAppearanceExitWrapped = true;
+    }
+
+    // Keep the server-sync hook as a fallback for pronoun changes arriving
+    // through an online appearance update.
     if (originalCharacterOnlineRefresh && !window.__bcShitNpcDialogOnlineRefreshWrapped) {
       window.CharacterOnlineRefresh = function (character, ...args) {
         const previousPronouns = character === window.Player
           ? addonPronounAssetName(character) : null;
         const result = originalCharacterOnlineRefresh.apply(this, [character, ...args]);
         if (character === window.Player &&
-            previousPronouns !== addonPronounAssetName(character)) {
-          const activeNpc = window.CurrentCharacter;
-          if (activeNpc && activeNpc !== window.Player && activeNpc.ID !== 0 &&
-              Array.isArray(activeNpc.Dialog) &&
-              typeof window.CharacterDialogSubstitution === "function") {
-            window.CharacterDialogSubstitution(activeNpc);
-          }
-        }
+            previousPronouns !== addonPronounAssetName(character)) addonRefreshNpcDialogs();
         return result;
       };
       window.__bcShitNpcDialogOnlineRefreshWrapped = true;
@@ -2520,6 +2548,14 @@
       if (originalCharacterOnlineRefresh) {
         window.CharacterOnlineRefresh = originalCharacterOnlineRefresh;
         delete window.__bcShitNpcDialogOnlineRefreshWrapped;
+      }
+      if (originalCharacterAppearanceReady) {
+        window.CharacterAppearanceReady = originalCharacterAppearanceReady;
+        delete window.__bcShitNpcDialogAppearanceReadyWrapped;
+      }
+      if (originalCharacterAppearanceExit) {
+        window.CharacterAppearanceExit = originalCharacterAppearanceExit;
+        delete window.__bcShitNpcDialogAppearanceExitWrapped;
       }
       if (originalManagementRun) window.ManagementRun = originalManagementRun;
       if (originalManagementClick) window.ManagementClick = originalManagementClick;
