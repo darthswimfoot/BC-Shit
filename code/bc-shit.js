@@ -1908,23 +1908,23 @@
     const addonReplaceGenderedPronouns = (value, male) => {
       if (!male || typeof value !== "string") return value;
       return value
-        .replace(/\\b(She|she)\\b/g, match => match === "She" ? "He" : "he")
-        .replace(/\\b(Herself|herself)\\b/g, match => match === "Herself" ? "Himself" : "himself")
-        .replace(/\\b(Hers|hers)\\b/g, match => match === "Hers" ? "His" : "his")
-        .replace(/\\b(Her|her)(?=\\s+[a-z])/g, match => match === "Her" ? "His" : "his")
-        .replace(/\\b(Her|her)\\b/g, match => match === "Her" ? "Him" : "him")
-        .replace(/\\b(She's|she's)\\b/g, match => match === "She's" ? "He's" : "he's")
-        .replace(/\\b(She'll|she'll)\\b/g, match => match === "She'll" ? "He'll" : "he'll")
-        .replace(/\\b(She'd|she'd)\\b/g, match => match === "She'd" ? "He'd" : "he'd")
-        .replace(/\\b(girl|Girl|GIRL)\\b/g, match => match === "Girl" ? "Boy" : match === "GIRL" ? "BOY" : "boy")
-        .replace(/\\b(woman|Woman|WOMAN)\\b/g, match => match === "Woman" ? "Man" : match === "WOMAN" ? "MAN" : "man")
-        .replace(/\\b(lady|Lady|LADY)\\b/g, match => match === "Lady" ? "Gentleman" : match === "LADY" ? "GENTLEMAN" : "gentleman");
+        .replace(/\b(She|she)\b/g, match => match === "She" ? "He" : "he")
+        .replace(/\b(Herself|herself)\b/g, match => match === "Herself" ? "Himself" : "himself")
+        .replace(/\b(Hers|hers)\b/g, match => match === "Hers" ? "His" : "his")
+        .replace(/\b(Her|her)(?=\s+[a-z])/g, match => match === "Her" ? "His" : "his")
+        .replace(/\b(Her|her)\b/g, match => match === "Her" ? "Him" : "him")
+        .replace(/\b(She's|she's)\b/g, match => match === "She's" ? "He's" : "he's")
+        .replace(/\b(She'll|she'll)\b/g, match => match === "She'll" ? "He'll" : "he'll")
+        .replace(/\b(She'd|she'd)\b/g, match => match === "She'd" ? "He'd" : "he'd")
+        .replace(/\b(girl|Girl|GIRL)\b/g, match => match === "Girl" ? "Boy" : match === "GIRL" ? "BOY" : "boy")
+        .replace(/\b(woman|Woman|WOMAN)\b/g, match => match === "Woman" ? "Man" : match === "WOMAN" ? "MAN" : "man")
+        .replace(/\b(lady|Lady|LADY)\b/g, match => match === "Lady" ? "Gentleman" : match === "LADY" ? "GENTLEMAN" : "gentleman");
     };
     const addonReplacePlayerTitle = (value, male) => {
       if (typeof value !== "string") return value;
       return male
-        ? value.replace(/\\b(Mistress|mistress)\\b/g, match => match === "Mistress" ? "Master" : "master")
-        : value.replace(/\\b(Master|master)\\b/g, match => match === "Master" ? "Mistress" : "mistress");
+        ? value.replace(/\b(Mistress|mistress)\b/g, match => match === "Mistress" ? "Master" : "master")
+        : value.replace(/\b(Master|master)\b/g, match => match === "Master" ? "Mistress" : "mistress");
     };
     const addonAdjustDialogEntry = (entry, npcMale, playerMale, role = null) => {
       if (!entry || typeof entry !== "object") return;
