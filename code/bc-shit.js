@@ -1940,13 +1940,9 @@
         if (character && character !== window.Player && character.ID !== 0 &&
             Array.isArray(character.Dialog)) {
           const npcMale = addonCharacterIsMale(character);
-          const player = window.Player;
-          const playerFamily = typeof player?.AssetFamily === "string" ? player.AssetFamily : "";
-          const playerMale = /^Male/i.test(playerFamily)
-            ? true
-            : /^Female/i.test(playerFamily)
-              ? false
-              : addonCharacterIsMale(player);
+          // The player's body model is not a reliable gender indicator;
+          // use the selected Pronouns appearance asset instead.
+          const playerMale = addonCharacterIsMale(window.Player);
           for (const line of character.Dialog) {
             if (!line || typeof line !== "object") continue;
             if (typeof line.Option === "string") {
