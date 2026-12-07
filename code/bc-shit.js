@@ -1892,6 +1892,8 @@
     const originalDialogClick = typeof window.DialogClick === "function" ? window.DialogClick : null;
     const originalCharacterDialogSubstitution = typeof window.CharacterDialogSubstitution === "function"
       ? window.CharacterDialogSubstitution : null;
+    const originalCharacterAppearanceSetItem = typeof window.CharacterAppearanceSetItem === "function"
+      ? window.CharacterAppearanceSetItem : null;
     const originalManagementRun = typeof window.ManagementRun === "function" ? window.ManagementRun : null;
 
     // CharacterDialogSubstitution is the game's actual NPC dialog placeholder
@@ -1914,6 +1916,9 @@
       return character.AssetFamily === "Male3DCG" ||
         character.Gender === "Male" || character.Gender === "M";
     };
+    // Keep the untranslated/original CSV text for each dialog line so it can
+    // be re-converted if the player changes Pronouns during the same session.
+    const addonNpcDialogOriginalText = new WeakMap();
     const addonConvertNpcDialogString = (value, npcMale, playerMale) => {
       if (typeof value !== "string") return value;
       let result = value;
@@ -1945,6 +1950,15 @@
           const playerMale = addonCharacterIsMale(window.Player);
           for (const line of character.Dialog) {
             if (!line || typeof line !== "object") continue;
+            let originalText = addonNpcDialogOriginalText.get(line);
+            if (!originalText) {
+              originalText = { Option: line.Option, Result: line.Result };
+              addonNpcDialogOriginalText.set(line, originalText);
+            } else {
+              // Restore the source wording before applying the current settings.
+              line.Option = originalText.Option;
+              line.Result = originalText.Result;
+            }
             if (typeof line.Option === "string") {
               line.Option = addonConvertNpcDialogString(line.Option, npcMale, playerMale);
             }
@@ -1956,6 +1970,24 @@
         return originalCharacterDialogSubstitution.apply(this, [character, ...args]);
       };
       window.__bcShitNpcDialogSubstitutionWrapped = true;
+    }
+
+    // Pronouns are changed through CharacterAppearanceSetItem in the
+    // customization screen. Re-run the active NPC's dialog substitution as
+    // soon as the player selects a different Pronouns asset.
+    if (originalCharacterAppearanceSetItem && !window.__bcShitNpcDialogPronounsRefreshWrapped) {
+      window.CharacterAppearanceSetItem = function (character, group, ...args) {
+        const result = originalCharacterAppearanceSetItem.apply(this, [character, group, ...args]);
+        if (character === window.Player && group === "Pronouns") {
+          const activeNpc = window.CurrentCharacter;
+          if (activeNpc && activeNpc !== window.Player && Array.isArray(activeNpc.Dialog) &&
+              typeof window.CharacterDialogSubstitution === "function") {
+            window.CharacterDialogSubstitution(activeNpc);
+          }
+        }
+        return result;
+      };
+      window.__bcShitNpcDialogPronounsRefreshWrapped = true;
     }
     const originalManagementClick = typeof window.ManagementClick === "function" ? window.ManagementClick : null;
     const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
@@ -2454,6 +2486,10 @@
       if (originalCharacterDialogSubstitution) {
         window.CharacterDialogSubstitution = originalCharacterDialogSubstitution;
         delete window.__bcShitNpcDialogSubstitutionWrapped;
+      }
+      if (originalCharacterAppearanceSetItem) {
+        window.CharacterAppearanceSetItem = originalCharacterAppearanceSetItem;
+        delete window.__bcShitNpcDialogPronounsRefreshWrapped;
       }
       if (originalManagementRun) window.ManagementRun = originalManagementRun;
       if (originalManagementClick) window.ManagementClick = originalManagementClick;
