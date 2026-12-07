@@ -2056,6 +2056,45 @@
     };
     document.addEventListener("click", onNpcDialogExitClick, true);
     restoreNpcDialogExit();
+
+    // R133 renders NPC dialogue and response choices in DOM elements. The
+    // DialogFind hook does not reliably see the final strings, so correct the
+    // rendered status text and option labels after the game builds/updates them.
+    const addonTransformDialogText = (element, transform) => {
+      if (!element) return;
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      const textNodes = [];
+      while (walker.nextNode()) textNodes.push(walker.currentNode);
+      for (const node of textNodes) {
+        const updated = transform(node.nodeValue || "");
+        if (updated !== node.nodeValue) node.nodeValue = updated;
+      }
+    };
+    const updateNpcDialogPronouns = () => {
+      const character = window.CurrentCharacter;
+      if (!character || character === window.Player || character.ID === 0) return;
+      const npcMale = addonCharacterIsMale(character);
+      const playerMale = addonCharacterIsMale(window.Player);
+      const status = document.querySelector("#dialog-dialog-status");
+      addonTransformDialogText(status, value =>
+        addonReplacePlayerTitle(addonReplaceGenderedPronouns(value, npcMale), playerMale)
+      );
+      const options = document.querySelectorAll(
+        "#dialog-dialog-grid .dialog-dialog-button > .button-label"
+      );
+      for (const option of options) {
+        addonTransformDialogText(option, value =>
+          addonReplaceGenderedPronouns(value, npcMale)
+        );
+      }
+    };
+    const npcDialogPronounObserver = new MutationObserver(updateNpcDialogPronouns);
+    npcDialogPronounObserver.observe(document.documentElement, {
+      subtree: true,
+      childList: true,
+      characterData: true
+    });
+    updateNpcDialogPronouns();
     const addonRunWithWalkAccess = (callback, thisArg, args) => {
       const player = window.Player;
       if (!player || typeof player.CanWalk !== "function") {
@@ -2472,6 +2511,7 @@
       if (originalManagementClick) window.ManagementClick = originalManagementClick;
       if (originalPrivateLoadCharacter) window.PrivateLoadCharacter = originalPrivateLoadCharacter;
       npcDialogExitObserver.disconnect();
+      npcDialogPronounObserver.disconnect();
       document.removeEventListener("click", onNpcDialogExitClick, true);
       addonSetTieAnyNpc(false);
       addonSetUnrestrict(false);
