@@ -904,6 +904,7 @@
     const hypnoticHookNames = [
       "InventoryWear",
       "CharacterAppearanceSetItem",
+      "ModularItemSetType",
       "InventoryItemSetProperty",
       "CharacterAppearanceSetProperty"
     ];
@@ -916,7 +917,9 @@
         const result = original.apply(this, args);
         const character = args.find(arg =>
           arg && typeof arg === "object" && Array.isArray(arg.Appearance)
-        ) || window.CharacterAppearanceSelection || window.CurrentCharacter;
+        ) || (window.CurrentScreen === "Appearance"
+          ? window.CharacterAppearanceSelection
+          : window.CurrentCharacter) || window.CharacterAppearanceSelection;
         if (character) checkHypnoticConfiguration(character);
         return result;
       };
