@@ -768,29 +768,32 @@
     };
     const hasHypnoticOption = (item, expected) => {
       const values = readHypnoticPropertyValues(item?.Property);
-      return expected.some(option => values.includes(normalizeHypnoticValue(option)));
+      return expected.some(option => {
+        const wanted = normalizeHypnoticValue(option);
+        return values.some(value => value.includes(wanted) || wanted.includes(value));
+      });
     };
     const hasHypnoticConfiguration = character => {
       for (const item of character?.Appearance || []) {
         const assetName = normalizeHypnoticValue(item?.Asset?.Name);
         const groupName = normalizeHypnoticValue(item?.Asset?.Group?.Name);
         const headOrEyes = ["head", "eyes", "itemhead", "itemeyes"].includes(groupName);
+        const property = item?.Property || {};
 
         if (assetName === "hypnoticvisor" || assetName === "fu") return true;
         if (headOrEyes && assetName === "cybertechgasmask" &&
-            hasHypnoticOption(item, ["Hypnosis Program"])) return true;
-        // The in-game display name "Smooth Latex Mask" is DroneMask internally.
+            hasHypnoticOption(item, ["Hypnosis Program", "HypnosisProgram"])) return true;
+        // DroneMask stores its eye selection as an extended-item option;
+        // the visible choice is "Open with Spirals".
         if (headOrEyes && assetName === "dronemask" &&
             hasHypnoticOption(item, ["Spirals"])) return true;
-        // The display name "VR Headset" is InteractiveVRHeadset internally.
-        // The VR headset's Trance choice is its character background, not
-        // necessarily an item Property field in R133.
+        // R133 stores the VR headset background option as
+        // Property.CustomBlindBackground = "HypnoticSpiral".
         if (assetName === "interactivevrheadset" &&
-            (hasHypnoticOption(item, ["Trance"]) ||
-             normalizeHypnoticValue(character.Background).includes("trance"))) return true;
-        // Techno Helmet's current asset ID includes its variant suffix.
+            normalizeHypnoticValue(property.CustomBlindBackground).includes("hypnoticspiral")) return true;
+        // Techno Helmet's visor option uses an internal option value.
         if (assetName === "technohelmet1" &&
-            hasHypnoticOption(item, ["Hypnotic Visor"])) return true;
+            hasHypnoticOption(item, ["Hypnotic Visor", "HypnoticVisor", "Hypnotic"])) return true;
       }
       return false;
     };
