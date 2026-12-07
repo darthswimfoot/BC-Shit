@@ -783,26 +783,24 @@
         return true;
       }
 
-      // Modular item selections are stored as numeric TypeRecord indices, not
-      // their visible labels. Resolve the selected index against the game's
-      // own extended-item definition so this remains correct if the option
-      // order or TypeRecord key differs between assets.
+      // R133 modular items encode their selected options in Property.Type
+      // (e.g. "e2" and "b5"), not in a TypeRecord object.
+      const type = String(item?.Property?.Type ?? "");
       const definitions = window.AssetFemale3DCGExtended;
       const assetName = item?.Asset?.Name;
       const definition = definitions?.[assetName] ||
         definitions?.[normalizeHypnoticValue(assetName)];
       const modules = Array.isArray(definition?.Modules) ? definition.Modules : [];
-      const typeRecord = item?.Property?.TypeRecord || {};
       for (const module of modules) {
         const key = module?.Key;
         if (!key || !Array.isArray(module.Options)) continue;
-        const selected = typeRecord[key];
-        if (selected == null) continue;
-        const index = Number(selected);
-        if (!Number.isInteger(index)) continue;
-        const option = module.Options[index];
-        const optionName = normalizeHypnoticValue(option?.Name);
-        if (expectedValues.includes(optionName)) return true;
+        const match = type.match(new RegExp(key + "(\\d+)"));
+        if (!match) continue;
+        const option = module.Options[Number(match[1])];
+        const optionNames = [
+          option?.Name, option?.Description, option?.Label, option?.Dialog
+        ].map(normalizeHypnoticValue);
+        if (optionNames.some(name => expectedValues.includes(name))) return true;
       }
       return false;
     };
@@ -811,21 +809,19 @@
         const assetName = normalizeHypnoticValue(item?.Asset?.Name);
         const groupName = normalizeHypnoticValue(item?.Asset?.Group?.Name);
         const headOrEyes = ["head", "eyes", "itemhead", "itemeyes", "itemhood"].includes(groupName);
-        const typeRecord = item?.Property?.TypeRecord || {};
+        const modularType = String(item?.Property?.Type ?? "");
 
         if (assetName === "hypnoticvisor" || assetName === "fu") return true;
         // Cybertech gas mask option is recognized in both supported head slots.
         // Match the CT/Cybertech gas mask by its actual gas-mask asset name,
         // then resolve the selected "Hypnosis Program" option from its live
         // extended definition rather than assuming a particular TypeRecord key.
-        if (headOrEyes && assetName.includes("gasmask") &&
+        if (headOrEyes && (assetName.includes("gasmask") || assetName.includes("cybertech")) &&
             hasHypnoticOption(item, ["Hypnosis Program", "HypnosisProgram"])) return true;
-        // R133 DroneMask modular Eyes option: e2 is "Spirals".
-        if (headOrEyes && assetName === "dronemask" && Number(typeRecord.e) === 2) return true;
-        // R133 InteractiveVRHeadset modular Background option: b5 is HypnoticSpiral.
-        if (assetName === "interactivevrheadset" && Number(typeRecord.b) === 5) return true;
-        // R133 TechnoHelmet1 modular Visor option: v5 is Hypnotic Visor.
-        if (assetName === "technohelmet1" && Number(typeRecord.v) === 5) return true;
+        // R133 modular item selections are encoded as key/index pairs in Type.
+        if (headOrEyes && assetName === "dronemask" && /e2/.test(modularType)) return true;
+        if (assetName === "interactivevrheadset" && /b5/.test(modularType)) return true;
+        if (assetName === "technohelmet1" && /v5/.test(modularType)) return true;
       }
       return false;
     };
@@ -946,7 +942,11 @@
       window.DialogChangeMode = function (mode, ...args) {
         const character = window.CurrentCharacter;
         const result = originalHypnoticDialogChangeMode.apply(this, [mode, ...args]);
-        if (mode === "dialog") resumeDeferredHypnoticDialogue(character);
+        // ModularItemSetType exits through DialogLeaveFocusItem, which
+        // returns the menu to "items" rather than "dialog" in R133.
+        if (mode === "items" || mode === "dialog") {
+          resumeDeferredHypnoticDialogue(character);
+        }
         return result;
       };
     }
