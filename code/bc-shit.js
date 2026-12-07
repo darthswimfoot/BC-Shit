@@ -803,11 +803,7 @@
         if (Object.prototype.hasOwnProperty.call(typeRecord, key)) {
           selected = Number(typeRecord[key]);
         } else {
-          const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\    const hasHypnoticOption = (item, expected) => {
-      const values = readHypnoticPropertyValues(item?.Property).filter(Boolean);
-      return expected.some(option => values.includes(normalizeHypnoticValue(option)));
-    };");
-          const match = type.match(new RegExp(escapedKey + "(\\d+)"));
+          const match = type.match(new RegExp(key + "(\\d+)"));
           if (match) selected = Number(match[1]);
         }
         if (!Number.isInteger(selected) || selected < 0) continue;
