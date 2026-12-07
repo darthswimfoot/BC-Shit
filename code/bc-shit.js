@@ -747,6 +747,7 @@
     const hypnoticDialoguePending = new WeakSet();
     const hypnoticConditionState = new WeakMap();
     const hypnoticDialogueCheckQueued = new WeakSet();
+    const hypnoticDialogueDeferred = new WeakSet();
 
     const normalizeHypnoticValue = value =>
       String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -774,12 +775,11 @@
       for (const item of character?.Appearance || []) {
         const assetName = normalizeHypnoticValue(item?.Asset?.Name);
         const groupName = normalizeHypnoticValue(item?.Asset?.Group?.Name);
-        const headOrEyes = ["head", "eyes", "itemhead", "itemeyes"].includes(groupName);
+        const headOrEyes = ["head", "eyes", "itemhead", "itemeyes", "itemhood"].includes(groupName);
         const typeRecord = item?.Property?.TypeRecord || {};
 
         if (assetName === "hypnoticvisor" || assetName === "fu") return true;
-        // Cybertech gas mask option is not confirmed against the R133 asset
-        // definition yet; keep the visible option check isolated to its slots.
+        // Cybertech gas mask option is recognized in both supported head slots.
         if (headOrEyes && assetName === "cybertechgasmask" &&
             hasHypnoticOption(item, ["Hypnosis Program", "HypnosisProgram"])) return true;
         // R133 DroneMask modular Eyes option: e2 is "Spirals".
@@ -831,7 +831,15 @@
       const active = hasHypnoticConfiguration(character);
       const wasActive = hypnoticConditionState.get(character) === true;
       hypnoticConditionState.set(character, active);
-      if (active && !wasActive) openHypnoticDialogue(character);
+      if (active && !wasActive) {
+        // Appearance changes are previews until the player confirms the
+        // wardrobe. Defer the dialogue until R133 returns to the room screen.
+        if (window.CurrentScreen === "Appearance") {
+          hypnoticDialogueDeferred.add(character);
+        } else {
+          openHypnoticDialogue(character);
+        }
+      }
     };
 
     // Seed existing state so merely opening an editor does not activate a
@@ -840,12 +848,15 @@
       hypnoticConditionState.set(character, hasHypnoticConfiguration(character));
     }
 
-    window.DialogIntro = function (character, ...args) {
+    // R133 calls DialogIntro() with no arguments from CharacterSetCurrent;
+    // the target is already available as window.CurrentCharacter.
+    window.DialogIntro = function (...args) {
+      const character = args[0] || window.CurrentCharacter;
       if (character && hypnoticDialoguePending.has(character)) {
         hypnoticDialoguePending.delete(character);
         return "Something.";
       }
-      return originalHypnoticDialogIntro.apply(this, [character, ...args]);
+      return originalHypnoticDialogIntro.apply(this, args);
     };
 
     // Equipping items and the appearance editor's target setter are observed
@@ -872,6 +883,36 @@
       };
     }
 
+    const originalHypnoticAppearanceReady =
+      typeof window.CharacterAppearanceReady === "function"
+        ? window.CharacterAppearanceReady
+        : null;
+    const originalHypnoticAppearanceExit =
+      typeof window.CharacterAppearanceExit === "function"
+        ? window.CharacterAppearanceExit
+        : null;
+    if (originalHypnoticAppearanceReady) {
+      window.CharacterAppearanceReady = function (character, ...args) {
+        const result = originalHypnoticAppearanceReady.apply(this, [character, ...args]);
+        if (character && hypnoticDialogueDeferred.has(character)) {
+          hypnoticDialogueDeferred.delete(character);
+          if (hasHypnoticConfiguration(character)) openHypnoticDialogue(character);
+          else hypnoticConditionState.set(character, false);
+        }
+        return result;
+      };
+    }
+    if (originalHypnoticAppearanceExit) {
+      window.CharacterAppearanceExit = function (character, ...args) {
+        const result = originalHypnoticAppearanceExit.apply(this, [character, ...args]);
+        if (character && hypnoticDialogueDeferred.has(character)) {
+          hypnoticDialogueDeferred.delete(character);
+          hypnoticConditionState.set(character, hasHypnoticConfiguration(character));
+        }
+        return result;
+      };
+    }
+
     const scanHypnoticCharacters = () => {
       for (const character of hypnoticCharacters()) checkHypnoticConfiguration(character);
     };
@@ -893,6 +934,12 @@
       clearInterval(hypnoticPollId);
       window.DialogIntro = originalHypnoticDialogIntro;
       window.CharacterSetCurrent = originalHypnoticCharacterSetCurrent;
+      if (originalHypnoticAppearanceReady) {
+        window.CharacterAppearanceReady = originalHypnoticAppearanceReady;
+      }
+      if (originalHypnoticAppearanceExit) {
+        window.CharacterAppearanceExit = originalHypnoticAppearanceExit;
+      }
       if (originalHypnoticCharacterRefreshDialog) {
         window.CharacterRefreshDialog = originalHypnoticCharacterRefreshDialog;
       }
