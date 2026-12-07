@@ -768,8 +768,60 @@
       return found;
     };
     const hasHypnoticOption = (item, expected) => {
+      const expectedValues = expected.map(normalizeHypnoticValue);
+      const values = readHypnoticPropertyValues(item?.Property).filter(Boolean);
+      if (expectedValues.some(option => values.includes(option))) return true;
+
+      // R133 modular options may be stored as plain strings in the asset
+      // definition, while the worn item stores only the selected index.
+      // Resolve that index through the asset's live extended-item definition.
+      const definitions = window.AssetFemale3DCGExtended;
+      const assetName = item?.Asset?.Name;
+      const normalizedAssetName = normalizeHypnoticValue(assetName);
+      const definition = definitions?.[assetName] ||
+        Object.entries(definitions || {}).find(([name]) =>
+          normalizeHypnoticValue(name) === normalizedAssetName
+        )?.[1];
+      const rawModules = definition?.Modules;
+      const modules = Array.isArray(rawModules)
+        ? rawModules
+        : rawModules && typeof rawModules === "object"
+          ? Object.entries(rawModules).map(([key, module]) => ({
+              ...module, Key: module?.Key || key
+            }))
+          : [];
+      const property = item?.Property || {};
+      const type = String(property.Type ?? "");
+      const typeRecord = property.TypeRecord || {};
+
+      for (const module of modules) {
+        const key = String(module?.Key ?? "");
+        const options = module?.Options;
+        if (!key || !Array.isArray(options)) continue;
+
+        let selected;
+        if (Object.prototype.hasOwnProperty.call(typeRecord, key)) {
+          selected = Number(typeRecord[key]);
+        } else {
+          const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\    const hasHypnoticOption = (item, expected) => {
       const values = readHypnoticPropertyValues(item?.Property).filter(Boolean);
       return expected.some(option => values.includes(normalizeHypnoticValue(option)));
+    };");
+          const match = type.match(new RegExp(escapedKey + "(\\d+)"));
+          if (match) selected = Number(match[1]);
+        }
+        if (!Number.isInteger(selected) || selected < 0) continue;
+
+        const option = options[selected];
+        const optionNames = typeof option === "string" || typeof option === "number"
+          ? [normalizeHypnoticValue(option)]
+          : [
+              option?.Name, option?.Description, option?.Label,
+              option?.Dialog, option?.Text, option?.Value
+            ].map(normalizeHypnoticValue);
+        if (optionNames.some(name => expectedValues.includes(name))) return true;
+      }
+      return false;
     };
     const hasHypnoticConfiguration = character => {
       for (const item of character?.Appearance || []) {
@@ -779,9 +831,9 @@
         const typeRecord = item?.Property?.TypeRecord || {};
 
         if (assetName === "hypnoticvisor" || assetName === "fu") return true;
-        // Cybertech gas mask option is not confirmed against the R133 asset
-        // definition yet; keep the visible option check isolated to its slots.
-        if (headOrEyes && assetName === "cybertechgasmask" &&
+        // The Cybertech gas mask uses a modular selection. Its visible option
+        // label is resolved from the live R133 extended-item definition above.
+        if (headOrEyes && (assetName.includes("cybertech") || assetName.includes("gasmask")) &&
             hasHypnoticOption(item, ["Hypnosis Program", "HypnosisProgram"])) return true;
         // R133 DroneMask modular Eyes option: e2 is "Spirals".
         if (headOrEyes && assetName === "dronemask" && Number(typeRecord.e) === 2) return true;
@@ -821,8 +873,18 @@
         }
         hypnoticDialoguePending.add(character);
         originalHypnoticCharacterSetCurrent.call(window, character);
-        if (window.CurrentCharacter === character && originalHypnoticCharacterRefreshDialog) {
-          originalHypnoticCharacterRefreshDialog.call(window, character);
+        if (window.CurrentCharacter === character) {
+          // CharacterSetCurrent can leave an existing NPC in the "items"
+          // submenu when the target was already selected. Explicitly return
+          // to the dialogue mode so the hypnosis intro is followed by its
+          // dialogue choices rather than leaving the inventory menu active.
+          if (window.DialogMenuMode !== "dialog" &&
+              typeof window.DialogChangeMode === "function") {
+            window.DialogChangeMode("dialog");
+          }
+          if (originalHypnoticCharacterRefreshDialog) {
+            originalHypnoticCharacterRefreshDialog.call(window, character);
+          }
         }
       });
     };
