@@ -1890,13 +1890,14 @@
     const originalInformationSheetRun = window.InformationSheetRun;
     const originalInformationSheetClick = window.InformationSheetClick;
     const originalDialogClick = typeof window.DialogClick === "function" ? window.DialogClick : null;
-    const originalDialogFind = typeof window.DialogFind === "function" ? window.DialogFind : null;
+    const originalCharacterLoadCSVDialog = typeof window.CharacterLoadCSVDialog === "function"
+      ? window.CharacterLoadCSVDialog : null;
+    const originalDialogIntro = typeof window.DialogIntro === "function" ? window.DialogIntro : null;
     const originalManagementRun = typeof window.ManagementRun === "function" ? window.ManagementRun : null;
 
-    // Older NPC dialog CSVs often hard-code feminine wording even though the
-    // dialog system already tracks the NPC and player's pronouns. Correct only
-    // the speaker text and player-facing option labels returned by DialogFind.
-    const addonAdjustedDialogEntries = new WeakSet();
+    // NPC dialog CSVs predate the game's native gender-aware pronoun tags.
+    // Convert their hard-coded references while the character's dialog data is
+    // loaded, so Bondage Club itself resolves the correct pronouns at display time.
     const addonCharacterIsMale = character => {
       if (!character || typeof character !== "object") return false;
       const subject = character.Pronouns?.Subject ?? character.PronounSubject ??
@@ -1905,72 +1906,99 @@
       return character.AssetFamily === "Male3DCG" ||
         character.Gender === "Male" || character.Gender === "M";
     };
-    const addonReplaceGenderedPronouns = (value, male) => {
-      if (!male || typeof value !== "string") return value;
-      return value
-        .replace(/\b(She|she)\b/g, match => match === "She" ? "He" : "he")
-        .replace(/\b(Herself|herself)\b/g, match => match === "Herself" ? "Himself" : "himself")
-        .replace(/\b(Hers|hers)\b/g, match => match === "Hers" ? "His" : "his")
-        .replace(/\b(Her|her)(?=\s+[a-z])/g, match => match === "Her" ? "His" : "his")
-        .replace(/\b(Her|her)\b/g, match => match === "Her" ? "Him" : "him")
-        .replace(/\b(She's|she's)\b/g, match => match === "She's" ? "He's" : "he's")
-        .replace(/\b(She'll|she'll)\b/g, match => match === "She'll" ? "He'll" : "he'll")
-        .replace(/\b(She'd|she'd)\b/g, match => match === "She'd" ? "He'd" : "he'd")
-        .replace(/\b(girl|Girl|GIRL)\b/g, match => match === "Girl" ? "Boy" : match === "GIRL" ? "BOY" : "boy")
-        .replace(/\b(woman|Woman|WOMAN)\b/g, match => match === "Woman" ? "Man" : match === "WOMAN" ? "MAN" : "man")
-        .replace(/\b(lady|Lady|LADY)\b/g, match => match === "Lady" ? "Gentleman" : match === "LADY" ? "GENTLEMAN" : "gentleman");
-    };
-    const addonReplacePlayerTitle = (value, male) => {
+    const addonConvertNpcDialogString = (value, npcMale, playerMale) => {
       if (typeof value !== "string") return value;
-      return male
-        ? value.replace(/\b(Mistress|mistress)\b/g, match => match === "Mistress" ? "Master" : "master")
-        : value.replace(/\b(Master|master)\b/g, match => match === "Master" ? "Mistress" : "mistress");
+      let result = value
+        // Native dialog tags: TargetCharacter is the NPC being addressed.
+        .replace(/\b(She|she)\b/g, "TargetPronounSubject")
+        .replace(/\b(Herself|herself)\b/g, "TargetPronounSelf")
+        .replace(/\b(Hers|hers)\b/g, "TargetPronounPossessive")
+        .replace(/\b(Her|her)(?=\s+[a-z])/g, "TargetPronounPossessive")
+        .replace(/\b(Her|her)\b/g, "TargetPronounObject");
+      if (npcMale) {
+        result = result
+          .replace(/\b(girl|Girl|GIRL)\b/g, match => match === "Girl" ? "Boy" : match === "GIRL" ? "BOY" : "boy")
+          .replace(/\b(woman|Woman|WOMAN)\b/g, match => match === "Woman" ? "Man" : match === "WOMAN" ? "MAN" : "man")
+          .replace(/\b(lady|Lady|LADY)\b/g, match => match === "Lady" ? "Gentleman" : match === "LADY" ? "GENTLEMAN" : "gentleman");
+      }
+      if (playerMale) {
+        result = result.replace(/\b(Mistress|mistress)\b/g, match => match === "Mistress" ? "Master" : "master");
+      } else {
+        result = result.replace(/\b(Master|master)\b/g, match => match === "Master" ? "Mistress" : "mistress");
+      }
+      return result;
     };
-    const addonAdjustDialogEntry = (entry, npcMale, playerMale, role = null) => {
-      if (!entry || typeof entry !== "object") return;
-      if (Array.isArray(entry)) {
-        for (const item of entry) addonAdjustDialogEntry(item, npcMale, playerMale, role);
+    const addonTransformDialogData = (data, npcMale, playerMale, seen = new WeakSet()) => {
+      if (!data || typeof data !== "object" || seen.has(data)) return;
+      seen.add(data);
+      if (Array.isArray(data)) {
+        for (let i = 0; i < data.length; i++) {
+          if (typeof data[i] === "string") {
+            data[i] = addonConvertNpcDialogString(data[i], npcMale, playerMale);
+          } else {
+            addonTransformDialogData(data[i], npcMale, playerMale, seen);
+          }
+        }
         return;
       }
-      if (addonAdjustedDialogEntries.has(entry)) return;
-      addonAdjustedDialogEntries.add(entry);
-      for (const [key, value] of Object.entries(entry)) {
-        const childRole = key === "Dialog" || key === "Response" ? "npc" :
-          key === "Option" || key === "OptionText" ? "option" : role;
+      if (data instanceof Map) {
+        for (const [key, value] of data) {
+          if (typeof value === "string") data.set(key, addonConvertNpcDialogString(value, npcMale, playerMale));
+          else addonTransformDialogData(value, npcMale, playerMale, seen);
+        }
+        return;
+      }
+      for (const key of Object.keys(data)) {
+        const value = data[key];
         if (typeof value === "string") {
-          if (childRole === "npc") {
-            entry[key] = addonReplacePlayerTitle(
-              addonReplaceGenderedPronouns(value, npcMale), playerMale
-            );
-          } else if (childRole === "option") {
-            entry[key] = addonReplaceGenderedPronouns(value, npcMale);
-          }
-        } else if (value && typeof value === "object") {
-          addonAdjustDialogEntry(value, npcMale, playerMale, childRole);
+          data[key] = addonConvertNpcDialogString(value, npcMale, playerMale);
+        } else {
+          addonTransformDialogData(value, npcMale, playerMale, seen);
         }
       }
     };
-    if (originalDialogFind && !window.__bcShitPronounDialogWrapped) {
-      window.DialogFind = function (character, ...args) {
-        const result = originalDialogFind.call(this, character, ...args);
-        if (character && character !== window.Player) {
-          const npcMale = addonCharacterIsMale(character);
-          const playerMale = addonCharacterIsMale(window.Player);
-          // DialogFind commonly returns a single resolved CSV string, not an
-          // entry object. Transform that string directly; object results are
-          // retained for dialog formats that return structured entries.
-          if (typeof result === "string") {
-            return addonReplacePlayerTitle(
-              addonReplaceGenderedPronouns(result, npcMale), playerMale
-            );
+    const addonPrepareNpcDialog = character => {
+      if (!character || character === window.Player || character.ID === 0) return;
+      const dialogData = character.Dialog ?? character.DialogData;
+      if (!dialogData || typeof dialogData !== "object") return;
+      addonTransformDialogData(
+        dialogData, addonCharacterIsMale(character), addonCharacterIsMale(window.Player)
+      );
+    };
+    const addonAfterDialogLoad = (result, character) => {
+      if (result && typeof result.then === "function") {
+        return result.then(value => {
+          addonPrepareNpcDialog(character);
+          if (value && typeof value === "object") {
+            addonTransformDialogData(value, addonCharacterIsMale(character), addonCharacterIsMale(window.Player));
           }
-          if (result && typeof result === "object") {
-            addonAdjustDialogEntry(result, npcMale, playerMale);
-          }
-        }
+          return value;
+        });
+      }
+      addonPrepareNpcDialog(character);
+      if (result && typeof result === "object") {
+        addonTransformDialogData(result, addonCharacterIsMale(character), addonCharacterIsMale(window.Player));
+      }
+      return result;
+    };
+    if (originalCharacterLoadCSVDialog && !window.__bcShitNpcDialogLoaderWrapped) {
+      window.CharacterLoadCSVDialog = function (character, ...args) {
+        return addonAfterDialogLoad(
+          originalCharacterLoadCSVDialog.apply(this, [character, ...args]), character
+        );
+      };
+      window.__bcShitNpcDialogLoaderWrapped = true;
+    }
+    if (originalDialogIntro && !window.__bcShitNpcDialogIntroWrapped) {
+      window.DialogIntro = function (...args) {
+        const result = originalDialogIntro.apply(this, args);
+        const character = args.find(value => value && typeof value === "object" && value !== window.Player) ||
+          window.CurrentCharacter;
+        addonAfterDialogLoad(result, character);
+        addonPrepareNpcDialog(character || window.CurrentCharacter);
         return result;
       };
-      window.__bcShitPronounDialogWrapped = true;
+      window.__bcShitNpcDialogIntroWrapped = true;
     }
     const originalManagementClick = typeof window.ManagementClick === "function" ? window.ManagementClick : null;
     const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
@@ -2057,44 +2085,7 @@
     document.addEventListener("click", onNpcDialogExitClick, true);
     restoreNpcDialogExit();
 
-    // R133 renders NPC dialogue and response choices in DOM elements. The
-    // DialogFind hook does not reliably see the final strings, so correct the
-    // rendered status text and option labels after the game builds/updates them.
-    const addonTransformDialogText = (element, transform) => {
-      if (!element) return;
-      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-      const textNodes = [];
-      while (walker.nextNode()) textNodes.push(walker.currentNode);
-      for (const node of textNodes) {
-        const updated = transform(node.nodeValue || "");
-        if (updated !== node.nodeValue) node.nodeValue = updated;
-      }
-    };
-    const updateNpcDialogPronouns = () => {
-      const character = window.CurrentCharacter;
-      if (!character || character === window.Player || character.ID === 0) return;
-      const npcMale = addonCharacterIsMale(character);
-      const playerMale = addonCharacterIsMale(window.Player);
-      const status = document.querySelector("#dialog-dialog-status");
-      addonTransformDialogText(status, value =>
-        addonReplacePlayerTitle(addonReplaceGenderedPronouns(value, npcMale), playerMale)
-      );
-      const options = document.querySelectorAll(
-        "#dialog-dialog-grid .dialog-dialog-button > .button-label"
-      );
-      for (const option of options) {
-        addonTransformDialogText(option, value =>
-          addonReplaceGenderedPronouns(value, npcMale)
-        );
-      }
-    };
-    const npcDialogPronounObserver = new MutationObserver(updateNpcDialogPronouns);
-    npcDialogPronounObserver.observe(document.documentElement, {
-      subtree: true,
-      childList: true,
-      characterData: true
-    });
-    updateNpcDialogPronouns();
+
     const addonRunWithWalkAccess = (callback, thisArg, args) => {
       const player = window.Player;
       if (!player || typeof player.CanWalk !== "function") {
@@ -2503,15 +2494,18 @@
       window.InformationSheetRun = originalInformationSheetRun;
       window.InformationSheetClick = originalInformationSheetClick;
       if (originalDialogClick) window.DialogClick = originalDialogClick;
-      if (originalDialogFind) {
-        window.DialogFind = originalDialogFind;
-        delete window.__bcShitPronounDialogWrapped;
+      if (originalCharacterLoadCSVDialog) {
+        window.CharacterLoadCSVDialog = originalCharacterLoadCSVDialog;
+        delete window.__bcShitNpcDialogLoaderWrapped;
+      }
+      if (originalDialogIntro) {
+        window.DialogIntro = originalDialogIntro;
+        delete window.__bcShitNpcDialogIntroWrapped;
       }
       if (originalManagementRun) window.ManagementRun = originalManagementRun;
       if (originalManagementClick) window.ManagementClick = originalManagementClick;
       if (originalPrivateLoadCharacter) window.PrivateLoadCharacter = originalPrivateLoadCharacter;
       npcDialogExitObserver.disconnect();
-      npcDialogPronounObserver.disconnect();
       document.removeEventListener("click", onNpcDialogExitClick, true);
       addonSetTieAnyNpc(false);
       addonSetUnrestrict(false);
