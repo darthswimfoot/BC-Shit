@@ -786,14 +786,15 @@
         // DroneMask stores its eye selection as an extended-item option;
         // the visible choice is "Open with Spirals".
         if (headOrEyes && assetName === "dronemask" &&
-            hasHypnoticOption(item, ["Spirals"])) return true;
+            hasHypnoticOption(item, ["Spirals", "e2"])) return true;
         // R133 stores the VR headset background option as
         // Property.CustomBlindBackground = "HypnoticSpiral".
         if (assetName === "interactivevrheadset" &&
             normalizeHypnoticValue(property.CustomBlindBackground).includes("hypnoticspiral")) return true;
         // Techno Helmet's visor option uses an internal option value.
         if (assetName === "technohelmet1" &&
-            hasHypnoticOption(item, ["Hypnotic Visor", "HypnoticVisor", "Hypnotic"])) return true;
+            (hasHypnoticOption(item, ["Hypnotic Visor", "HypnoticVisor", "Hypnotic", "v5"]) ||
+             normalizeHypnoticValue(property.CustomBlindBackground).includes("hypnospiral2"))) return true;
       }
       return false;
     };
