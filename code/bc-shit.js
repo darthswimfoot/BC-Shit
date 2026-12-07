@@ -1890,14 +1890,14 @@
     const originalInformationSheetRun = window.InformationSheetRun;
     const originalInformationSheetClick = window.InformationSheetClick;
     const originalDialogClick = typeof window.DialogClick === "function" ? window.DialogClick : null;
-    const originalCharacterLoadCSVDialog = typeof window.CharacterLoadCSVDialog === "function"
-      ? window.CharacterLoadCSVDialog : null;
-    const originalDialogIntro = typeof window.DialogIntro === "function" ? window.DialogIntro : null;
+    const originalCharacterDialogSubstitution = typeof window.CharacterDialogSubstitution === "function"
+      ? window.CharacterDialogSubstitution : null;
     const originalManagementRun = typeof window.ManagementRun === "function" ? window.ManagementRun : null;
 
-    // NPC dialog CSVs predate the game's native gender-aware pronoun tags.
-    // Convert their hard-coded references while the character's dialog data is
-    // loaded, so Bondage Club itself resolves the correct pronouns at display time.
+    // CharacterDialogSubstitution is the game's actual NPC dialog placeholder
+    // resolver. It runs after translation and processes both Dialog.Option and
+    // Dialog.Result. Convert legacy hard-coded feminine wording immediately
+    // before that native resolver runs, then let the game choose the pronouns.
     const addonCharacterIsMale = character => {
       if (!character || typeof character !== "object") return false;
       const subject = character.Pronouns?.Subject ?? character.PronounSubject ??
@@ -1909,96 +1909,43 @@
     const addonConvertNpcDialogString = (value, npcMale, playerMale) => {
       if (typeof value !== "string") return value;
       let result = value
-        // Native dialog tags: TargetCharacter is the NPC being addressed.
-        .replace(/\b(She|she)\b/g, "DialogueCharacterSubject")
-        .replace(/\b(Herself|herself)\b/g, "DialogueCharacterSelf")
-        .replace(/\b(Hers|hers)\b/g, "DialogueCharacterPossessive")
-        .replace(/\b(Her|her)(?=\s+[a-z])/g, "DialogueCharacterPossessive")
-        .replace(/\b(Her|her)\b/g, "DialogueCharacterObject");
+        .replace(/\\b(She|she)\\b/g, "DialogCharacterSubject")
+        .replace(/\\b(Herself|herself)\\b/g, "DialogCharacterSelf")
+        .replace(/\\b(Hers|hers)\\b/g, "DialogCharacterPossessive")
+        .replace(/\\b(Her|her)(?=\\s+[a-z])/g, "DialogCharacterPossessive")
+        .replace(/\\b(Her|her)\\b/g, "DialogCharacterObject");
       if (npcMale) {
         result = result
-          .replace(/\b(girl|Girl|GIRL)\b/g, match => match === "Girl" ? "Boy" : match === "GIRL" ? "BOY" : "boy")
-          .replace(/\b(woman|Woman|WOMAN)\b/g, match => match === "Woman" ? "Man" : match === "WOMAN" ? "MAN" : "man")
-          .replace(/\b(lady|Lady|LADY)\b/g, match => match === "Lady" ? "Gentleman" : match === "LADY" ? "GENTLEMAN" : "gentleman");
+          .replace(/\\b(girl|Girl|GIRL)\\b/g, match => match === "Girl" ? "Boy" : match === "GIRL" ? "BOY" : "boy")
+          .replace(/\\b(woman|Woman|WOMAN)\\b/g, match => match === "Woman" ? "Man" : match === "WOMAN" ? "MAN" : "man")
+          .replace(/\\b(lady|Lady|LADY)\\b/g, match => match === "Lady" ? "Gentleman" : match === "LADY" ? "GENTLEMAN" : "gentleman");
       }
       if (playerMale) {
-        result = result.replace(/\b(Mistress|mistress)\b/g, match => match === "Mistress" ? "Master" : "master");
+        result = result.replace(/\\b(Mistress|mistress)\\b/g, match => match === "Mistress" ? "Master" : "master");
       } else {
-        result = result.replace(/\b(Master|master)\b/g, match => match === "Master" ? "Mistress" : "mistress");
+        result = result.replace(/\\b(Master|master)\\b/g, match => match === "Master" ? "Mistress" : "mistress");
       }
       return result;
     };
-    const addonTransformDialogData = (data, npcMale, playerMale, seen = new WeakSet()) => {
-      if (!data || typeof data !== "object" || seen.has(data)) return;
-      seen.add(data);
-      if (Array.isArray(data)) {
-        for (let i = 0; i < data.length; i++) {
-          if (typeof data[i] === "string") {
-            data[i] = addonConvertNpcDialogString(data[i], npcMale, playerMale);
-          } else {
-            addonTransformDialogData(data[i], npcMale, playerMale, seen);
+    if (originalCharacterDialogSubstitution && !window.__bcShitNpcDialogSubstitutionWrapped) {
+      window.CharacterDialogSubstitution = function (character, ...args) {
+        if (character && character !== window.Player && character.ID !== 0 &&
+            Array.isArray(character.Dialog)) {
+          const npcMale = addonCharacterIsMale(character);
+          const playerMale = addonCharacterIsMale(window.Player);
+          for (const line of character.Dialog) {
+            if (!line || typeof line !== "object") continue;
+            if (typeof line.Option === "string") {
+              line.Option = addonConvertNpcDialogString(line.Option, npcMale, playerMale);
+            }
+            if (typeof line.Result === "string") {
+              line.Result = addonConvertNpcDialogString(line.Result, npcMale, playerMale);
+            }
           }
         }
-        return;
-      }
-      if (data instanceof Map) {
-        for (const [key, value] of data) {
-          if (typeof value === "string") data.set(key, addonConvertNpcDialogString(value, npcMale, playerMale));
-          else addonTransformDialogData(value, npcMale, playerMale, seen);
-        }
-        return;
-      }
-      for (const key of Object.keys(data)) {
-        const value = data[key];
-        if (typeof value === "string") {
-          data[key] = addonConvertNpcDialogString(value, npcMale, playerMale);
-        } else {
-          addonTransformDialogData(value, npcMale, playerMale, seen);
-        }
-      }
-    };
-    const addonPrepareNpcDialog = character => {
-      if (!character || character === window.Player || character.ID === 0) return;
-      const dialogData = character.Dialog ?? character.DialogData;
-      if (!dialogData || typeof dialogData !== "object") return;
-      addonTransformDialogData(
-        dialogData, addonCharacterIsMale(character), addonCharacterIsMale(window.Player)
-      );
-    };
-    const addonAfterDialogLoad = (result, character) => {
-      if (result && typeof result.then === "function") {
-        return result.then(value => {
-          addonPrepareNpcDialog(character);
-          if (value && typeof value === "object") {
-            addonTransformDialogData(value, addonCharacterIsMale(character), addonCharacterIsMale(window.Player));
-          }
-          return value;
-        });
-      }
-      addonPrepareNpcDialog(character);
-      if (result && typeof result === "object") {
-        addonTransformDialogData(result, addonCharacterIsMale(character), addonCharacterIsMale(window.Player));
-      }
-      return result;
-    };
-    if (originalCharacterLoadCSVDialog && !window.__bcShitNpcDialogLoaderWrapped) {
-      window.CharacterLoadCSVDialog = function (character, ...args) {
-        return addonAfterDialogLoad(
-          originalCharacterLoadCSVDialog.apply(this, [character, ...args]), character
-        );
+        return originalCharacterDialogSubstitution.apply(this, [character, ...args]);
       };
-      window.__bcShitNpcDialogLoaderWrapped = true;
-    }
-    if (originalDialogIntro && !window.__bcShitNpcDialogIntroWrapped) {
-      window.DialogIntro = function (...args) {
-        const result = originalDialogIntro.apply(this, args);
-        const character = args.find(value => value && typeof value === "object" && value !== window.Player) ||
-          window.CurrentCharacter;
-        addonAfterDialogLoad(result, character);
-        addonPrepareNpcDialog(character || window.CurrentCharacter);
-        return result;
-      };
-      window.__bcShitNpcDialogIntroWrapped = true;
+      window.__bcShitNpcDialogSubstitutionWrapped = true;
     }
     const originalManagementClick = typeof window.ManagementClick === "function" ? window.ManagementClick : null;
     const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
@@ -2494,13 +2441,9 @@
       window.InformationSheetRun = originalInformationSheetRun;
       window.InformationSheetClick = originalInformationSheetClick;
       if (originalDialogClick) window.DialogClick = originalDialogClick;
-      if (originalCharacterLoadCSVDialog) {
-        window.CharacterLoadCSVDialog = originalCharacterLoadCSVDialog;
-        delete window.__bcShitNpcDialogLoaderWrapped;
-      }
-      if (originalDialogIntro) {
-        window.DialogIntro = originalDialogIntro;
-        delete window.__bcShitNpcDialogIntroWrapped;
+      if (originalCharacterDialogSubstitution) {
+        window.CharacterDialogSubstitution = originalCharacterDialogSubstitution;
+        delete window.__bcShitNpcDialogSubstitutionWrapped;
       }
       if (originalManagementRun) window.ManagementRun = originalManagementRun;
       if (originalManagementClick) window.ManagementClick = originalManagementClick;
