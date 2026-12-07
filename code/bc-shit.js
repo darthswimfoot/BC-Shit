@@ -733,16 +733,20 @@
     });
   }
 
-  // First hypnosis-visor prototype: refresh the selected NPC's native dialog
-  // after a successful equip. R133 exposes CharacterRefreshDialog for this;
-  // changing DialogMenuMode alone does not enter or refresh the conversation.
+  // Force the newly targeted NPC into the native dialogue flow when the
+  // Hypnotic Visor is equipped. CharacterRefreshDialog only refreshes an
+  // already active dialogue; CharacterSetCurrent is what opens/selects it.
   if (typeof window.InventoryWear === "function" &&
       typeof window.DialogIntro === "function" &&
-      typeof window.CharacterRefreshDialog === "function" &&
+      typeof window.CharacterSetCurrent === "function" &&
       !window.__bcShitHypnoticVisorDialogueInstalled) {
     const originalHypnoticVisorInventoryWear = window.InventoryWear;
     const originalHypnoticVisorDialogIntro = window.DialogIntro;
-    const originalHypnoticVisorCharacterRefreshDialog = window.CharacterRefreshDialog;
+    const originalHypnoticVisorCharacterSetCurrent = window.CharacterSetCurrent;
+    const originalHypnoticVisorCharacterRefreshDialog =
+      typeof window.CharacterRefreshDialog === "function"
+        ? window.CharacterRefreshDialog
+        : null;
     const hypnoticVisorDialoguePending = new WeakSet();
 
     window.InventoryWear = function (character, assetName, groupName, ...args) {
@@ -764,10 +768,18 @@
           if (!character.Appearance?.some(item =>
             item?.Asset?.Name === "HypnoticVisor"
           )) return;
+
+          // CharacterSetCurrent is the same native entry point used by room
+          // events (including Management) to bring an NPC into dialogue.
           hypnoticVisorDialoguePending.add(character);
-          // This is the game's supported refresh path. It rebuilds the active
-          // NPC dialog and causes DialogIntro(character) to be queried again.
-          originalHypnoticVisorCharacterRefreshDialog.call(window, character);
+          originalHypnoticVisorCharacterSetCurrent.call(window, character);
+
+          // If this NPC was already selected, CharacterSetCurrent may not
+          // rebuild the intro. Refresh that active dialog as a fallback.
+          if (window.CurrentCharacter === character &&
+              originalHypnoticVisorCharacterRefreshDialog) {
+            originalHypnoticVisorCharacterRefreshDialog.call(window, character);
+          }
         });
       }
       return result;
@@ -785,7 +797,10 @@
     restores.push(() => {
       window.InventoryWear = originalHypnoticVisorInventoryWear;
       window.DialogIntro = originalHypnoticVisorDialogIntro;
-      window.CharacterRefreshDialog = originalHypnoticVisorCharacterRefreshDialog;
+      window.CharacterSetCurrent = originalHypnoticVisorCharacterSetCurrent;
+      if (originalHypnoticVisorCharacterRefreshDialog) {
+        window.CharacterRefreshDialog = originalHypnoticVisorCharacterRefreshDialog;
+      }
       delete window.__bcShitHypnoticVisorDialogueInstalled;
     });
   }
