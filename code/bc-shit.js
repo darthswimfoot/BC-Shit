@@ -733,14 +733,16 @@
     });
   }
 
-  // First hypnosis-visor prototype: when the HypnoticVisor is newly equipped
-  // on the NPC currently being interacted with, show a one-time NPC dialogue line.
-  // DialogIntro(C) is the game's native source for the NPC's intro text.
+  // First hypnosis-visor prototype: refresh the selected NPC's native dialog
+  // after a successful equip. R133 exposes CharacterRefreshDialog for this;
+  // changing DialogMenuMode alone does not enter or refresh the conversation.
   if (typeof window.InventoryWear === "function" &&
       typeof window.DialogIntro === "function" &&
+      typeof window.CharacterRefreshDialog === "function" &&
       !window.__bcShitHypnoticVisorDialogueInstalled) {
     const originalHypnoticVisorInventoryWear = window.InventoryWear;
     const originalHypnoticVisorDialogIntro = window.DialogIntro;
+    const originalHypnoticVisorCharacterRefreshDialog = window.CharacterRefreshDialog;
     const hypnoticVisorDialoguePending = new WeakSet();
 
     window.InventoryWear = function (character, assetName, groupName, ...args) {
@@ -755,25 +757,17 @@
       const equippedItem = character?.Appearance?.find(item =>
         item?.Asset?.Group?.Name === groupName
       );
-      if (character && character !== window.Player && character.ID !== 0 &&
+      if (character && character !== window.Player &&
           assetName === "HypnoticVisor" && previousAssetName !== "HypnoticVisor" &&
-          equippedItem?.Asset?.Name === "HypnoticVisor" &&
-          window.CurrentCharacter === character) {
-        // Wait until the game's equip handler has finished changing dialog mode.
+          equippedItem?.Asset?.Name === "HypnoticVisor") {
         queueMicrotask(() => {
-          if (window.CurrentCharacter !== character ||
-              !character.Appearance?.some(item => item?.Asset?.Name === "HypnoticVisor")) return;
+          if (!character.Appearance?.some(item =>
+            item?.Asset?.Name === "HypnoticVisor"
+          )) return;
           hypnoticVisorDialoguePending.add(character);
-          if (window.DialogMenuMode === "dialog") {
-            // Reload once when the dialog view is already active.
-            window.DialogMenuMapping?.dialog?.Reload?.(null, null, { reset: true });
-          } else if (typeof window.DialogChangeMode === "function") {
-            // Changing mode performs its own dialog-menu reload.
-            window.DialogChangeMode("dialog");
-          } else {
-            window.DialogMenuMode = "dialog";
-            window.DialogMenuMapping?.dialog?.Reload?.(null, null, { reset: true });
-          }
+          // This is the game's supported refresh path. It rebuilds the active
+          // NPC dialog and causes DialogIntro(character) to be queried again.
+          originalHypnoticVisorCharacterRefreshDialog.call(window, character);
         });
       }
       return result;
@@ -791,6 +785,7 @@
     restores.push(() => {
       window.InventoryWear = originalHypnoticVisorInventoryWear;
       window.DialogIntro = originalHypnoticVisorDialogIntro;
+      window.CharacterRefreshDialog = originalHypnoticVisorCharacterRefreshDialog;
       delete window.__bcShitHypnoticVisorDialogueInstalled;
     });
   }
