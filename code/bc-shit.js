@@ -1894,6 +1894,8 @@
       ? window.CharacterDialogSubstitution : null;
     const originalCharacterAppearanceSetItem = typeof window.CharacterAppearanceSetItem === "function"
       ? window.CharacterAppearanceSetItem : null;
+    const originalCharacterOnlineRefresh = typeof window.CharacterOnlineRefresh === "function"
+      ? window.CharacterOnlineRefresh : null;
     const originalManagementRun = typeof window.ManagementRun === "function" ? window.ManagementRun : null;
 
     // CharacterDialogSubstitution is the game's actual NPC dialog placeholder
@@ -1978,7 +1980,8 @@
     if (originalCharacterAppearanceSetItem && !window.__bcShitNpcDialogPronounsRefreshWrapped) {
       window.CharacterAppearanceSetItem = function (character, group, ...args) {
         const result = originalCharacterAppearanceSetItem.apply(this, [character, group, ...args]);
-        if (character === window.Player && group === "Pronouns") {
+        const groupName = typeof group === "string" ? group : group?.Name;
+        if (character === window.Player && groupName === "Pronouns") {
           const activeNpc = window.CurrentCharacter;
           if (activeNpc && activeNpc !== window.Player && Array.isArray(activeNpc.Dialog) &&
               typeof window.CharacterDialogSubstitution === "function") {
@@ -1988,6 +1991,29 @@
         return result;
       };
       window.__bcShitNpcDialogPronounsRefreshWrapped = true;
+    }
+
+    // The authoritative appearance change arrives through CharacterOnlineRefresh.
+    // Bondage Club reloads the player's own dialog there, but existing NPC dialog
+    // lines remain cached. Detect the actual old/new Pronouns asset and re-run
+    // the NPC substitution after the server has applied the new appearance.
+    if (originalCharacterOnlineRefresh && !window.__bcShitNpcDialogOnlineRefreshWrapped) {
+      window.CharacterOnlineRefresh = function (character, ...args) {
+        const previousPronouns = character === window.Player
+          ? addonPronounAssetName(character) : null;
+        const result = originalCharacterOnlineRefresh.apply(this, [character, ...args]);
+        if (character === window.Player &&
+            previousPronouns !== addonPronounAssetName(character)) {
+          const activeNpc = window.CurrentCharacter;
+          if (activeNpc && activeNpc !== window.Player && activeNpc.ID !== 0 &&
+              Array.isArray(activeNpc.Dialog) &&
+              typeof window.CharacterDialogSubstitution === "function") {
+            window.CharacterDialogSubstitution(activeNpc);
+          }
+        }
+        return result;
+      };
+      window.__bcShitNpcDialogOnlineRefreshWrapped = true;
     }
     const originalManagementClick = typeof window.ManagementClick === "function" ? window.ManagementClick : null;
     const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
@@ -2490,6 +2516,10 @@
       if (originalCharacterAppearanceSetItem) {
         window.CharacterAppearanceSetItem = originalCharacterAppearanceSetItem;
         delete window.__bcShitNpcDialogPronounsRefreshWrapped;
+      }
+      if (originalCharacterOnlineRefresh) {
+        window.CharacterOnlineRefresh = originalCharacterOnlineRefresh;
+        delete window.__bcShitNpcDialogOnlineRefreshWrapped;
       }
       if (originalManagementRun) window.ManagementRun = originalManagementRun;
       if (originalManagementClick) window.ManagementClick = originalManagementClick;
