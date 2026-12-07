@@ -1922,7 +1922,7 @@
           .replace(/\b(She|she)\b/g, match => match === "She" ? "He" : "he")
           .replace(/\b(Herself|herself)\b/g, match => match === "Herself" ? "Himself" : "himself")
           .replace(/\b(Hers|hers)\b/g, match => match === "Hers" ? "His" : "his")
-          .replace(/\b(Her|her)(?=\\s+[a-z])/g, match => match === "Her" ? "His" : "his")
+          .replace(/\b(Her|her)(?=\s+[a-z])/g, match => match === "Her" ? "His" : "his")
           .replace(/\b(Her|her)\b/g, match => match === "Her" ? "Him" : "him")
           .replace(/\b(girl|Girl|GIRL)\b/g, match => match === "Girl" ? "Boy" : match === "GIRL" ? "BOY" : "boy")
           .replace(/\b(woman|Woman|WOMAN)\b/g, match => match === "Woman" ? "Man" : match === "WOMAN" ? "MAN" : "man")
@@ -1940,7 +1940,13 @@
         if (character && character !== window.Player && character.ID !== 0 &&
             Array.isArray(character.Dialog)) {
           const npcMale = addonCharacterIsMale(character);
-          const playerMale = addonCharacterIsMale(window.Player);
+          const player = window.Player;
+          const playerFamily = typeof player?.AssetFamily === "string" ? player.AssetFamily : "";
+          const playerMale = /Male/i.test(playerFamily)
+            ? true
+            : /Female/i.test(playerFamily)
+              ? false
+              : addonCharacterIsMale(player);
           for (const line of character.Dialog) {
             if (!line || typeof line !== "object") continue;
             if (typeof line.Option === "string") {
