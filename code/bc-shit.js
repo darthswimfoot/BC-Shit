@@ -761,67 +761,34 @@
         }
         if (!entry || typeof entry !== "object" || seen.has(entry)) return;
         seen.add(entry);
-        if (Array.isArray(entry)) {
-          entry.forEach(visit);
-        } else {
-          // Extended-item selections can be represented by named keys as well
-          // as values (including nested TypeRecord/property objects).
-          for (const [key, nested] of Object.entries(entry)) {
-            found.push(normalizeHypnoticValue(key));
-            visit(nested);
-          }
-        }
+        if (Array.isArray(entry)) entry.forEach(visit);
+        else Object.values(entry).forEach(visit);
       };
       visit(value);
       return found;
     };
     const hasHypnoticOption = (item, expected) => {
-      const values = readHypnoticPropertyValues(item?.Property);
-      const serialized = normalizeHypnoticValue(JSON.stringify(item?.Property ?? {}));
-      const expectedValues = expected.map(normalizeHypnoticValue);
-      if (expectedValues.some(option => values.includes(option) || serialized.includes(option))) {
-        return true;
-      }
-
-      // R133 modular items encode their selected options in Property.Type
-      // (e.g. "e2" and "b5"), not in a TypeRecord object.
-      const type = String(item?.Property?.Type ?? "");
-      const definitions = window.AssetFemale3DCGExtended;
-      const assetName = item?.Asset?.Name;
-      const definition = definitions?.[assetName] ||
-        definitions?.[normalizeHypnoticValue(assetName)];
-      const modules = Array.isArray(definition?.Modules) ? definition.Modules : [];
-      for (const module of modules) {
-        const key = module?.Key;
-        if (!key || !Array.isArray(module.Options)) continue;
-        const match = type.match(new RegExp(key + "(\\d+)"));
-        if (!match) continue;
-        const option = module.Options[Number(match[1])];
-        const optionNames = [
-          option?.Name, option?.Description, option?.Label, option?.Dialog
-        ].map(normalizeHypnoticValue);
-        if (optionNames.some(name => expectedValues.includes(name))) return true;
-      }
-      return false;
+      const values = readHypnoticPropertyValues(item?.Property).filter(Boolean);
+      return expected.some(option => values.includes(normalizeHypnoticValue(option)));
     };
     const hasHypnoticConfiguration = character => {
       for (const item of character?.Appearance || []) {
         const assetName = normalizeHypnoticValue(item?.Asset?.Name);
         const groupName = normalizeHypnoticValue(item?.Asset?.Group?.Name);
         const headOrEyes = ["head", "eyes", "itemhead", "itemeyes", "itemhood"].includes(groupName);
-        const modularType = String(item?.Property?.Type ?? "");
+        const typeRecord = item?.Property?.TypeRecord || {};
 
         if (assetName === "hypnoticvisor" || assetName === "fu") return true;
-        // Cybertech gas mask option is recognized in both supported head slots.
-        // Match the CT/Cybertech gas mask by its actual gas-mask asset name,
-        // then resolve the selected "Hypnosis Program" option from its live
-        // extended definition rather than assuming a particular TypeRecord key.
-        if (headOrEyes && (assetName.includes("gasmask") || assetName.includes("cybertech")) &&
+        // Cybertech gas mask option is not confirmed against the R133 asset
+        // definition yet; keep the visible option check isolated to its slots.
+        if (headOrEyes && assetName === "cybertechgasmask" &&
             hasHypnoticOption(item, ["Hypnosis Program", "HypnosisProgram"])) return true;
-        // R133 modular item selections are encoded as key/index pairs in Type.
-        if (headOrEyes && assetName === "dronemask" && /e2/.test(modularType)) return true;
-        if (assetName === "interactivevrheadset" && /b5/.test(modularType)) return true;
-        if (assetName === "technohelmet1" && /v5/.test(modularType)) return true;
+        // R133 DroneMask modular Eyes option: e2 is "Spirals".
+        if (headOrEyes && assetName === "dronemask" && Number(typeRecord.e) === 2) return true;
+        // R133 InteractiveVRHeadset modular Background option: b5 is HypnoticSpiral.
+        if (assetName === "interactivevrheadset" && Number(typeRecord.b) === 5) return true;
+        // R133 TechnoHelmet1 modular Visor option: v5 is Hypnotic Visor.
+        if (assetName === "technohelmet1" && Number(typeRecord.v) === 5) return true;
       }
       return false;
     };
@@ -904,7 +871,6 @@
     const hypnoticHookNames = [
       "InventoryWear",
       "CharacterAppearanceSetItem",
-      "ModularItemSetType",
       "InventoryItemSetProperty",
       "CharacterAppearanceSetProperty"
     ];
@@ -917,9 +883,7 @@
         const result = original.apply(this, args);
         const character = args.find(arg =>
           arg && typeof arg === "object" && Array.isArray(arg.Appearance)
-        ) || (window.CurrentScreen === "Appearance"
-          ? window.CharacterAppearanceSelection
-          : window.CurrentCharacter) || window.CharacterAppearanceSelection;
+        ) || window.CharacterAppearanceSelection || window.CurrentCharacter;
         if (character) checkHypnoticConfiguration(character);
         return result;
       };
