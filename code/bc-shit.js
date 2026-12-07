@@ -761,15 +761,27 @@
         }
         if (!entry || typeof entry !== "object" || seen.has(entry)) return;
         seen.add(entry);
-        if (Array.isArray(entry)) entry.forEach(visit);
-        else Object.values(entry).forEach(visit);
+        if (Array.isArray(entry)) {
+          entry.forEach(visit);
+        } else {
+          // Extended-item selections can be represented by named keys as well
+          // as values (including nested TypeRecord/property objects).
+          for (const [key, nested] of Object.entries(entry)) {
+            found.push(normalizeHypnoticValue(key));
+            visit(nested);
+          }
+        }
       };
       visit(value);
       return found;
     };
     const hasHypnoticOption = (item, expected) => {
-      const values = readHypnoticPropertyValues(item?.Property).filter(Boolean);
-      return expected.some(option => values.includes(normalizeHypnoticValue(option)));
+      const values = readHypnoticPropertyValues(item?.Property);
+      const serialized = normalizeHypnoticValue(JSON.stringify(item?.Property ?? {}));
+      return expected.some(option => {
+        const normalized = normalizeHypnoticValue(option);
+        return values.includes(normalized) || serialized.includes(normalized);
+      });
     };
     const hasHypnoticConfiguration = character => {
       for (const item of character?.Appearance || []) {
@@ -780,7 +792,10 @@
 
         if (assetName === "hypnoticvisor" || assetName === "fu") return true;
         // Cybertech gas mask option is recognized in both supported head slots.
-        if (headOrEyes && assetName === "cybertechgasmask" &&
+        const isCybertechGasMask =
+          (assetName.includes("cybertech") && assetName.includes("gasmask")) ||
+          assetName === "cybertechmask" || assetName === "ctgasmask";
+        if (headOrEyes && isCybertechGasMask &&
             hasHypnoticOption(item, ["Hypnosis Program", "HypnosisProgram"])) return true;
         // R133 DroneMask modular Eyes option: e2 is "Spirals".
         if (headOrEyes && assetName === "dronemask" && Number(typeRecord.e) === 2) return true;
@@ -893,21 +908,34 @@
         : null;
     if (originalHypnoticAppearanceReady) {
       window.CharacterAppearanceReady = function (character, ...args) {
+        // R133's editor may invoke this without forwarding its selected NPC.
+        // Capture the selection before the native function changes screens.
+        const target = character || window.CharacterAppearanceSelection || window.CurrentCharacter;
         const result = originalHypnoticAppearanceReady.apply(this, [character, ...args]);
-        if (character && hypnoticDialogueDeferred.has(character)) {
-          hypnoticDialogueDeferred.delete(character);
-          if (hasHypnoticConfiguration(character)) openHypnoticDialogue(character);
-          else hypnoticConditionState.set(character, false);
+        if (target && (hypnoticDialogueDeferred.has(target) ||
+            hasHypnoticConfiguration(target))) {
+          hypnoticDialogueDeferred.delete(target);
+          // Let the native appearance transition finish before opening the
+          // dialogue; a microtask can run while the editor is still active.
+          setTimeout(() => {
+            if (hasHypnoticConfiguration(target)) {
+              hypnoticConditionState.set(target, true);
+              openHypnoticDialogue(target);
+            } else {
+              hypnoticConditionState.set(target, false);
+            }
+          }, 50);
         }
         return result;
       };
     }
     if (originalHypnoticAppearanceExit) {
       window.CharacterAppearanceExit = function (character, ...args) {
+        const target = character || window.CharacterAppearanceSelection || window.CurrentCharacter;
         const result = originalHypnoticAppearanceExit.apply(this, [character, ...args]);
-        if (character && hypnoticDialogueDeferred.has(character)) {
-          hypnoticDialogueDeferred.delete(character);
-          hypnoticConditionState.set(character, hasHypnoticConfiguration(character));
+        if (target && hypnoticDialogueDeferred.has(target)) {
+          hypnoticDialogueDeferred.delete(target);
+          hypnoticConditionState.set(target, hasHypnoticConfiguration(target));
         }
         return result;
       };
