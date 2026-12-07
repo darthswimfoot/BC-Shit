@@ -1890,7 +1890,78 @@
     const originalInformationSheetRun = window.InformationSheetRun;
     const originalInformationSheetClick = window.InformationSheetClick;
     const originalDialogClick = typeof window.DialogClick === "function" ? window.DialogClick : null;
+    const originalDialogFind = typeof window.DialogFind === "function" ? window.DialogFind : null;
     const originalManagementRun = typeof window.ManagementRun === "function" ? window.ManagementRun : null;
+
+    // Older NPC dialog CSVs often hard-code feminine wording even though the
+    // dialog system already tracks the NPC and player's pronouns. Correct only
+    // the speaker text and player-facing option labels returned by DialogFind.
+    const addonAdjustedDialogEntries = new WeakSet();
+    const addonCharacterIsMale = character => {
+      if (!character || typeof character !== "object") return false;
+      const subject = character.Pronouns?.Subject ?? character.PronounSubject ??
+        character.Pronouns?.subject ?? "";
+      if (typeof subject === "string" && subject.trim()) return /^he$/i.test(subject.trim());
+      return character.AssetFamily === "Male3DCG" ||
+        character.Gender === "Male" || character.Gender === "M";
+    };
+    const addonReplaceGenderedPronouns = (value, male) => {
+      if (!male || typeof value !== "string") return value;
+      return value
+        .replace(/\\b(She|she)\\b/g, match => match === "She" ? "He" : "he")
+        .replace(/\\b(Herself|herself)\\b/g, match => match === "Herself" ? "Himself" : "himself")
+        .replace(/\\b(Hers|hers)\\b/g, match => match === "Hers" ? "His" : "his")
+        .replace(/\\b(Her|her)(?=\\s+[a-z])/g, match => match === "Her" ? "His" : "his")
+        .replace(/\\b(Her|her)\\b/g, match => match === "Her" ? "Him" : "him")
+        .replace(/\\b(She's|she's)\\b/g, match => match === "She's" ? "He's" : "he's")
+        .replace(/\\b(She'll|she'll)\\b/g, match => match === "She'll" ? "He'll" : "he'll")
+        .replace(/\\b(She'd|she'd)\\b/g, match => match === "She'd" ? "He'd" : "he'd")
+        .replace(/\\b(girl|Girl|GIRL)\\b/g, match => match === "Girl" ? "Boy" : match === "GIRL" ? "BOY" : "boy")
+        .replace(/\\b(woman|Woman|WOMAN)\\b/g, match => match === "Woman" ? "Man" : match === "WOMAN" ? "MAN" : "man")
+        .replace(/\\b(lady|Lady|LADY)\\b/g, match => match === "Lady" ? "Gentleman" : match === "LADY" ? "GENTLEMAN" : "gentleman");
+    };
+    const addonReplacePlayerTitle = (value, male) => {
+      if (typeof value !== "string") return value;
+      return male
+        ? value.replace(/\\b(Mistress|mistress)\\b/g, match => match === "Mistress" ? "Master" : "master")
+        : value.replace(/\\b(Master|master)\\b/g, match => match === "Master" ? "Mistress" : "mistress");
+    };
+    const addonAdjustDialogEntry = (entry, npcMale, playerMale, role = null) => {
+      if (!entry || typeof entry !== "object") return;
+      if (Array.isArray(entry)) {
+        for (const item of entry) addonAdjustDialogEntry(item, npcMale, playerMale, role);
+        return;
+      }
+      if (addonAdjustedDialogEntries.has(entry)) return;
+      addonAdjustedDialogEntries.add(entry);
+      for (const [key, value] of Object.entries(entry)) {
+        const childRole = key === "Dialog" || key === "Response" ? "npc" :
+          key === "Option" || key === "OptionText" ? "option" : role;
+        if (typeof value === "string") {
+          if (childRole === "npc") {
+            entry[key] = addonReplacePlayerTitle(
+              addonReplaceGenderedPronouns(value, npcMale), playerMale
+            );
+          } else if (childRole === "option") {
+            entry[key] = addonReplaceGenderedPronouns(value, npcMale);
+          }
+        } else if (value && typeof value === "object") {
+          addonAdjustDialogEntry(value, npcMale, playerMale, childRole);
+        }
+      }
+    };
+    if (originalDialogFind && !window.__bcShitPronounDialogWrapped) {
+      window.DialogFind = function (character, ...args) {
+        const result = originalDialogFind.call(this, character, ...args);
+        if (result && typeof result === "object" && character && character !== window.Player) {
+          addonAdjustDialogEntry(
+            result, addonCharacterIsMale(character), addonCharacterIsMale(window.Player)
+          );
+        }
+        return result;
+      };
+      window.__bcShitPronounDialogWrapped = true;
+    }
     const originalManagementClick = typeof window.ManagementClick === "function" ? window.ManagementClick : null;
     const originalPrivateLoadCharacter = typeof window.PrivateLoadCharacter === "function" ? window.PrivateLoadCharacter : null;
 
@@ -2383,6 +2454,10 @@
       window.InformationSheetRun = originalInformationSheetRun;
       window.InformationSheetClick = originalInformationSheetClick;
       if (originalDialogClick) window.DialogClick = originalDialogClick;
+      if (originalDialogFind) {
+        window.DialogFind = originalDialogFind;
+        delete window.__bcShitPronounDialogWrapped;
+      }
       if (originalManagementRun) window.ManagementRun = originalManagementRun;
       if (originalManagementClick) window.ManagementClick = originalManagementClick;
       if (originalPrivateLoadCharacter) window.PrivateLoadCharacter = originalPrivateLoadCharacter;
