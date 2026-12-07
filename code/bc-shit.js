@@ -834,7 +834,8 @@
     const hasHypnoticConfiguration = character => {
       for (const item of character?.Appearance || []) {
         const assetName = normalizeHypnoticValue(item?.Asset?.Name);
-        const groupName = normalizeHypnoticValue(item?.Asset?.Group?.Name);
+        const rawGroup = item?.Asset?.Group;
+        const groupName = normalizeHypnoticValue(rawGroup?.Name ?? rawGroup);
         const headOrEyes = ["head", "eyes", "itemhead", "itemeyes", "itemhood"].includes(groupName);
         const typeRecord = item?.Property?.TypeRecord || {};
 
@@ -876,7 +877,9 @@
     const getCybertechDebugItems = character =>
       (character?.Appearance || []).filter(item => {
         const name = normalizeHypnoticValue(item?.Asset?.Name);
-        return name.includes("cybertech") || name.includes("gasmask");
+        const group = normalizeHypnoticValue(item?.Asset?.Group?.Name ?? item?.Asset?.Group);
+        return name.includes("cybertech") || name.includes("gasmask") ||
+          name.includes("mask") && ["head", "eyes", "itemhead", "itemeyes", "itemhood"].includes(group);
       }).map(item => {
         const assetName = item?.Asset?.Name;
         const normalizedAssetName = normalizeHypnoticValue(assetName);
@@ -898,7 +901,13 @@
         const typeRecord = property.TypeRecord || {};
         return {
           assetName,
-          groupName: item?.Asset?.Group?.Name ?? null,
+          assetGroup: item?.Asset?.Group?.Name ?? item?.Asset?.Group ?? null,
+          groupName: item?.Asset?.Group?.Name ?? (typeof item?.Asset?.Group === "string" ? item.Asset.Group : null),
+          extendedDefinitionKeys: Object.keys(definitions || {}).filter(name =>
+            normalizeHypnoticValue(name).includes("cybertech") ||
+            normalizeHypnoticValue(name).includes("gasmask") ||
+            normalizeHypnoticValue(name).includes("mask")
+          ),
           property: {
             Type: property.Type ?? null,
             TypeRecord: typeRecord,
