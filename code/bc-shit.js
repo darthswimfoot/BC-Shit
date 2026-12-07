@@ -764,15 +764,14 @@
           if (window.CurrentCharacter !== character ||
               !character.Appearance?.some(item => item?.Asset?.Name === "HypnoticVisor")) return;
           hypnoticVisorDialoguePending.add(character);
-          if (typeof window.DialogChangeMode === "function") {
+          if (window.DialogMenuMode === "dialog") {
+            // Reload once when the dialog view is already active.
+            window.DialogMenuMapping?.dialog?.Reload?.(null, null, { reset: true });
+          } else if (typeof window.DialogChangeMode === "function") {
+            // Changing mode performs its own dialog-menu reload.
             window.DialogChangeMode("dialog");
           } else {
             window.DialogMenuMode = "dialog";
-            window.DialogMenuMapping?.dialog?.Reload?.(null, null, { reset: true });
-          }
-          // If the dialog menu was already active, explicitly refresh it so
-          // the pending intro is rendered immediately.
-          if (window.DialogMenuMode === "dialog") {
             window.DialogMenuMapping?.dialog?.Reload?.(null, null, { reset: true });
           }
         });
