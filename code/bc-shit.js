@@ -1059,7 +1059,10 @@
       Object.assign(button.style, { padding: "7px 10px", cursor: "pointer", fontSize: "13px" });
       button.addEventListener("click", () => {
         const npc = window.CharacterAppearanceSelection;
-        if (npc && npc.ID !== 0 && window.PrivateCharacterNewClothes === npc) action(npc);
+        if (!npc || npc.ID === 0 || window.PrivateCharacterNewClothes !== npc) return;
+        const isPrivateRoomNpc = Array.isArray(window.PrivateCharacter) &&
+          window.PrivateCharacter.includes(npc);
+        if (key === "collar" || isPrivateRoomNpc) action(npc);
       });
       npcTools.appendChild(button);
       toolButtons[key] = button;
@@ -1068,13 +1071,19 @@
     const updateNpcTools = () => {
       const npc = window.CharacterAppearanceSelection;
       const visible = window.CurrentScreen === "Appearance" && npc &&
-        npc.ID !== 0 && window.PrivateCharacterNewClothes === npc &&
-        Array.isArray(window.PrivateCharacter) && window.PrivateCharacter.includes(npc);
+        npc.ID !== 0 && window.PrivateCharacterNewClothes === npc;
       npcTools.style.display = visible ? "flex" : "none";
       if (!visible) return;
+      const isPrivateRoomNpc = Array.isArray(window.PrivateCharacter) &&
+        window.PrivateCharacter.includes(npc);
+      // Uncollar is available for any NPC opened through the Change Clothes
+      // action. The remaining management tools only apply to Private Room NPCs.
+      for (const key of ["rename", "enslave", "traits"]) {
+        toolButtons[key].style.display = isPrivateRoomNpc ? "" : "none";
+      }
       toolButtons.collar.style.display = slaveCollarFor(npc) ? "" : "none";
       toolButtons.enslave.style.display =
-        npc.IsOwnedByPlayer?.() || npc.Owner === window.Player?.Name || npc.IsOwned?.() ? "none" : "";
+        isPrivateRoomNpc && !(npc.IsOwnedByPlayer?.() || npc.Owner === window.Player?.Name || npc.IsOwned?.()) ? "" : "none";
     };
     const npcToolsInterval = setInterval(updateNpcTools, 200);
     updateNpcTools();
