@@ -733,20 +733,20 @@
     });
   }
 
-  // Hypnosis triggers: entering any supported hypnotic configuration starts
-  // the NPC's native dialogue and replaces its intro with the test line.
+  // Hypnosis triggers: supported hypnotic settings and equipping Fu start
+  // the target NPC's native dialogue with the test intro.
   if (typeof window.DialogIntro === "function" &&
       typeof window.CharacterSetCurrent === "function" &&
       !window.__bcShitHypnoticVisorDialogueInstalled) {
-    const originalHypnoticVisorDialogIntro = window.DialogIntro;
-    const originalHypnoticVisorCharacterSetCurrent = window.CharacterSetCurrent;
-    const originalHypnoticVisorCharacterRefreshDialog =
+    const originalHypnoticDialogIntro = window.DialogIntro;
+    const originalHypnoticCharacterSetCurrent = window.CharacterSetCurrent;
+    const originalHypnoticCharacterRefreshDialog =
       typeof window.CharacterRefreshDialog === "function"
         ? window.CharacterRefreshDialog
         : null;
     const hypnoticDialoguePending = new WeakSet();
-    const hypnoticDialogueCheckQueued = new WeakSet();
     const hypnoticConditionState = new WeakMap();
+    const hypnoticDialogueCheckQueued = new WeakSet();
 
     const normalizeHypnoticValue = value =>
       String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -760,11 +760,8 @@
         }
         if (!entry || typeof entry !== "object" || seen.has(entry)) return;
         seen.add(entry);
-        if (Array.isArray(entry)) {
-          entry.forEach(visit);
-          return;
-        }
-        Object.values(entry).forEach(visit);
+        if (Array.isArray(entry)) entry.forEach(visit);
+        else Object.values(entry).forEach(visit);
       };
       visit(value);
       return found;
@@ -779,26 +776,38 @@
         const groupName = item?.Asset?.Group?.Name;
         const headOrEyes = groupName === "Head" || groupName === "Eyes";
 
-        if (assetName === "hypnoticvisor") return true;
+        if (assetName === "hypnoticvisor" || assetName === "fu") return true;
         if (headOrEyes && assetName === "cybertechgasmask" &&
-            hasHypnoticOption(item, ["Hypnosis Program", "HypnosisProgram"])) return true;
+            hasHypnoticOption(item, ["Hypnosis Program"])) return true;
         if (headOrEyes && assetName === "smoothlatexmask" &&
             hasHypnoticOption(item, ["Spirals"])) return true;
         if (assetName === "vrheadset" &&
             hasHypnoticOption(item, ["Trance"])) return true;
         if (assetName === "technohelmet" &&
-            hasHypnoticOption(item, ["Hypnotic Visor", "HypnoticVisor"])) return true;
+            hasHypnoticOption(item, ["Hypnotic Visor"])) return true;
       }
       return false;
     };
 
-    const checkHypnoticConfiguration = character => {
-      if (!character || character === window.Player) return;
-      const active = hasHypnoticConfiguration(character);
-      const wasActive = hypnoticConditionState.get(character) === true;
-      hypnoticConditionState.set(character, active);
-      if (!active || wasActive || hypnoticDialogueCheckQueued.has(character)) return;
+    const hypnoticCharacters = () => {
+      const found = new Set();
+      const add = character => {
+        if (character && typeof character === "object" &&
+            Array.isArray(character.Appearance)) found.add(character);
+      };
+      add(window.CharacterAppearanceSelection);
+      add(window.CurrentCharacter);
+      add(window.Player);
+      for (const listName of ["PrivateCharacter", "ChatRoomCharacter"]) {
+        const list = window[listName];
+        if (Array.isArray(list)) list.forEach(add);
+      }
+      return found;
+    };
 
+    const openHypnoticDialogue = character => {
+      if (!character || character === window.Player ||
+          hypnoticDialogueCheckQueued.has(character)) return;
       hypnoticDialogueCheckQueued.add(character);
       queueMicrotask(() => {
         hypnoticDialogueCheckQueued.delete(character);
@@ -807,27 +816,43 @@
           return;
         }
         hypnoticDialoguePending.add(character);
-        originalHypnoticVisorCharacterSetCurrent.call(window, character);
-        if (window.CurrentCharacter === character && originalHypnoticVisorCharacterRefreshDialog) {
-          originalHypnoticVisorCharacterRefreshDialog.call(window, character);
+        originalHypnoticCharacterSetCurrent.call(window, character);
+        if (window.CurrentCharacter === character && originalHypnoticCharacterRefreshDialog) {
+          originalHypnoticCharacterRefreshDialog.call(window, character);
         }
       });
     };
+
+    const checkHypnoticConfiguration = character => {
+      if (!character || character === window.Player) return;
+      const active = hasHypnoticConfiguration(character);
+      const wasActive = hypnoticConditionState.get(character) === true;
+      hypnoticConditionState.set(character, active);
+      if (active && !wasActive) openHypnoticDialogue(character);
+    };
+
+    // Seed existing state so merely opening an editor does not activate a
+    // character whose hypnotic item was already configured before this script.
+    for (const character of hypnoticCharacters()) {
+      hypnoticConditionState.set(character, hasHypnoticConfiguration(character));
+    }
 
     window.DialogIntro = function (character, ...args) {
       if (character && hypnoticDialoguePending.has(character)) {
         hypnoticDialoguePending.delete(character);
         return "Something.";
       }
-      return originalHypnoticVisorDialogIntro.apply(this, [character, ...args]);
+      return originalHypnoticDialogIntro.apply(this, [character, ...args]);
     };
 
-    // InventoryWear covers equipping the standalone visor. Appearance/property
-    // setters cover changing options on an already-worn mask or headset.
+    // Equipping items and the appearance editor's target setter are observed
+    // directly. Extended-option controls can mutate Property without passing
+    // the character to a setter, so re-scan the selected NPC after UI clicks.
     const hypnoticHookNames = [
       "InventoryWear",
       "CharacterAppearanceSetItem",
-      "InventoryItemSetProperty"
+      "InventoryItemSetProperty",
+      "CharacterAppearanceSetProperty"
     ];
     const hypnoticOriginalHooks = new Map();
     for (const hookName of hypnoticHookNames) {
@@ -838,18 +863,29 @@
         const result = original.apply(this, args);
         const character = args.find(arg =>
           arg && typeof arg === "object" && Array.isArray(arg.Appearance)
-        );
+        ) || window.CharacterAppearanceSelection || window.CurrentCharacter;
         if (character) checkHypnoticConfiguration(character);
         return result;
       };
     }
 
+    const scanHypnoticCharacters = () => {
+      for (const character of hypnoticCharacters()) checkHypnoticConfiguration(character);
+    };
+    const hypnoticAppearanceClick = () => {
+      // The extended item menu applies its selected property during the click
+      // handler; defer until that handler has completed.
+      setTimeout(scanHypnoticCharacters, 0);
+    };
+    document.addEventListener("click", hypnoticAppearanceClick, true);
+
     window.__bcShitHypnoticVisorDialogueInstalled = true;
     restores.push(() => {
-      window.DialogIntro = originalHypnoticVisorDialogIntro;
-      window.CharacterSetCurrent = originalHypnoticVisorCharacterSetCurrent;
-      if (originalHypnoticVisorCharacterRefreshDialog) {
-        window.CharacterRefreshDialog = originalHypnoticVisorCharacterRefreshDialog;
+      document.removeEventListener("click", hypnoticAppearanceClick, true);
+      window.DialogIntro = originalHypnoticDialogIntro;
+      window.CharacterSetCurrent = originalHypnoticCharacterSetCurrent;
+      if (originalHypnoticCharacterRefreshDialog) {
+        window.CharacterRefreshDialog = originalHypnoticCharacterRefreshDialog;
       }
       for (const [hookName, original] of hypnoticOriginalHooks) {
         window[hookName] = original;
