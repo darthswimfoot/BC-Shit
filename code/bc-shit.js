@@ -1898,8 +1898,16 @@
     // resolver. It runs after translation and processes both Dialog.Option and
     // Dialog.Result. Convert legacy hard-coded feminine wording immediately
     // before that native resolver runs, then let the game choose the pronouns.
+    const addonPronounAssetName = character => {
+      const pronounItem = Array.isArray(character?.Appearance)
+        ? character.Appearance.find(item => item?.Asset?.Group?.Name === "Pronouns")
+        : null;
+      return typeof pronounItem?.Asset?.Name === "string" ? pronounItem.Asset.Name : "";
+    };
     const addonCharacterIsMale = character => {
       if (!character || typeof character !== "object") return false;
+      const pronounAsset = addonPronounAssetName(character);
+      if (pronounAsset) return /^(He|Male)/i.test(pronounAsset);
       const subject = character.Pronouns?.Subject ?? character.PronounSubject ??
         character.Pronouns?.subject ?? "";
       if (typeof subject === "string" && subject.trim()) return /^he$/i.test(subject.trim());
@@ -1908,14 +1916,14 @@
     };
     const addonConvertNpcDialogString = (value, npcMale, playerMale) => {
       if (typeof value !== "string") return value;
-      let result = value
-        .replace(/\\b(She|she)\\b/g, "DialogCharacterSubject")
-        .replace(/\\b(Herself|herself)\\b/g, "DialogCharacterSelf")
-        .replace(/\\b(Hers|hers)\\b/g, "DialogCharacterPossessive")
-        .replace(/\\b(Her|her)(?=\\s+[a-z])/g, "DialogCharacterPossessive")
-        .replace(/\\b(Her|her)\\b/g, "DialogCharacterObject");
+      let result = value;
       if (npcMale) {
         result = result
+          .replace(/\\b(She|she)\\b/g, match => match === "She" ? "He" : "he")
+          .replace(/\\b(Herself|herself)\\b/g, match => match === "Herself" ? "Himself" : "himself")
+          .replace(/\\b(Hers|hers)\\b/g, match => match === "Hers" ? "His" : "his")
+          .replace(/\\b(Her|her)(?=\\s+[a-z])/g, match => match === "Her" ? "His" : "his")
+          .replace(/\\b(Her|her)\\b/g, match => match === "Her" ? "Him" : "him")
           .replace(/\\b(girl|Girl|GIRL)\\b/g, match => match === "Girl" ? "Boy" : match === "GIRL" ? "BOY" : "boy")
           .replace(/\\b(woman|Woman|WOMAN)\\b/g, match => match === "Woman" ? "Man" : match === "WOMAN" ? "MAN" : "man")
           .replace(/\\b(lady|Lady|LADY)\\b/g, match => match === "Lady" ? "Gentleman" : match === "LADY" ? "GENTLEMAN" : "gentleman");
