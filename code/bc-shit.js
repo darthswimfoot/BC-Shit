@@ -1778,6 +1778,37 @@
       alignItems: "center", justifyItems: "stretch",
       width: "max-content", maxWidth: "calc(100vw - 40px)"
     });
+    const cheatTooltip = document.createElement("div");
+    Object.assign(cheatTooltip.style, {
+      position: "fixed", display: "none", zIndex: "2147483647",
+      maxWidth: "320px", padding: "9px 12px", borderRadius: "7px",
+      border: "1px solid rgba(255,255,255,0.85)",
+      background: "rgba(15,15,20,0.96)", color: "#fff",
+      font: "15px Arial, sans-serif", lineHeight: "1.35",
+      textShadow: "0 1px 2px #000", boxShadow: "0 3px 12px rgba(0,0,0,0.65)",
+      pointerEvents: "none"
+    });
+    overlay.appendChild(cheatTooltip);
+    const addCheatTooltip = (button, description) => {
+      button.addEventListener("mouseenter", event => {
+        cheatTooltip.textContent = description();
+        cheatTooltip.style.display = "block";
+        const x = Math.min(event.clientX + 16, window.innerWidth - 340);
+        const y = Math.min(event.clientY + 18, window.innerHeight - 90);
+        cheatTooltip.style.left = Math.max(8, x) + "px";
+        cheatTooltip.style.top = Math.max(8, y) + "px";
+      });
+      button.addEventListener("mousemove", event => {
+        const x = Math.min(event.clientX + 16, window.innerWidth - 340);
+        const y = Math.min(event.clientY + 18, window.innerHeight - 90);
+        cheatTooltip.style.left = Math.max(8, x) + "px";
+        cheatTooltip.style.top = Math.max(8, y) + "px";
+      });
+      button.addEventListener("mouseleave", () => {
+        cheatTooltip.style.display = "none";
+      });
+    };
+
     const slidersButton = makeMenuButton(
       addonSlidersEnabled ? "Disable Sliders" : "Enable Sliders",
       { position: "relative", gridColumn: "1", gridRow: "1", minWidth: "300px", minHeight: "76px", padding: "14px 22px" }
@@ -1786,6 +1817,8 @@
       addonSlidersEnabled = !addonSlidersEnabled;
       slidersButton.textContent = addonSlidersEnabled ? "Disable Sliders" : "Enable Sliders";
     });
+    addCheatTooltip(slidersButton, () =>
+      `${addonSlidersEnabled ? "Disable" : "Enable"} being able to click on a stat's value, press enter to change it.`);
     const tieAnyNpcButton = makeMenuButton(
       addonTieAnyNpcEnabled ? "Stop Tying Any NPC" : "Tie Any NPC",
       { position: "relative", minWidth: "300px", minHeight: "76px", padding: "14px 22px" }
@@ -1794,6 +1827,8 @@
       addonSetTieAnyNpc(!addonTieAnyNpcEnabled);
       tieAnyNpcButton.textContent = addonTieAnyNpcEnabled ? "Stop Tying Any NPC" : "Tie Any NPC";
     });
+    addCheatTooltip(tieAnyNpcButton, () =>
+      `${addonTieAnyNpcEnabled ? "Disable" : "Enable"} being able to tie up any NPC.`);
     tieAnyNpcButton.style.gridColumn = "2";
     tieAnyNpcButton.style.gridRow = "1";
     const instaBindButton = makeMenuButton(
@@ -1804,6 +1839,8 @@
       addonInstaBindEnabled = !addonInstaBindEnabled;
       instaBindButton.textContent = addonInstaBindEnabled ? "Turn Insta-Bind Off" : "Turn Insta-Bind On";
     });
+    addCheatTooltip(instaBindButton, () =>
+      `${addonInstaBindEnabled ? "Disable" : "Enable"} instantly putting on any bondage item.`);
     cheatButtons.appendChild(slidersButton);
     cheatButtons.appendChild(tieAnyNpcButton);
     cheatButtons.appendChild(instaBindButton);
@@ -1815,12 +1852,15 @@
       addonSetUnrestrict(!addonUnrestrictEnabled);
       unrestrictButton.textContent = addonUnrestrictEnabled ? "Disable Unrestrict" : "Enable Unrestrict";
     });
+    addCheatTooltip(unrestrictButton, () =>
+      `${addonUnrestrictEnabled ? "Disable" : "Enable"} Unrestricted Mode, you aren't restricted to the normal rules of gameplay.`);
     cheatButtons.appendChild(unrestrictButton);
     const addItemsButton = makeMenuButton("Add All Non-Buyable + Missing Items", {
       position: "relative", gridColumn: "1 / span 2", gridRow: "3",
       minWidth: "300px", minHeight: "76px", padding: "14px 22px"
     });
     addItemsButton.addEventListener("click", addonAddAllNonBuyableItems);
+    addCheatTooltip(addItemsButton, () => "Add every item you can't buy.");
     cheatButtons.appendChild(addItemsButton);
     cheatButtons.style.display = "none";
     overlay.appendChild(cheatButtons);
