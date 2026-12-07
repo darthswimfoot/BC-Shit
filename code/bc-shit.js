@@ -840,8 +840,11 @@
         const typeRecord = item?.Property?.TypeRecord || {};
 
         if (assetName === "hypnoticvisor" || assetName === "fu") return true;
-        // The Cybertech gas mask uses a modular selection. Its visible option
-        // label is resolved from the live R133 extended-item definition above.
+        // CybertechMask stores its visor selection in TypeRecord.v.
+        // In R133, v: 2 is the "Hypnosis Program" visor option.
+        if (headOrEyes && assetName === "cybertechmask" && Number(typeRecord.v) === 2) return true;
+        // Other Cybertech/gas-mask variants may expose their option labels through
+        // the live R133 extended-item definition.
         if (headOrEyes && (assetName.includes("cybertech") || assetName.includes("gasmask")) &&
             hasHypnoticOption(item, ["Hypnosis Program", "HypnosisProgram"])) return true;
         // R133 DroneMask modular Eyes option: e2 is "Spirals".
