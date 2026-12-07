@@ -1933,6 +1933,8 @@
           .replace(/\b(She|she)\b/g, match => match === "She" ? "He" : "he")
           .replace(/\b(Herself|herself)\b/g, match => match === "Herself" ? "Himself" : "himself")
           .replace(/\b(Hers|hers)\b/g, match => match === "Hers" ? "His" : "his")
+          // "Her restrained" uses her as an object pronoun, not a possessive.
+          .replace(/\b(Her|her)(?=\s+restrained\b)/gi, match => match === "Her" ? "Him" : "him")
           .replace(/\b(Her|her)(?=\s+[a-z])/g, match => match === "Her" ? "His" : "his")
           .replace(/\b(Her|her)\b/g, match => match === "Her" ? "Him" : "him")
           .replace(/\b(girl|Girl|GIRL)\b/g, match => match === "Girl" ? "Boy" : match === "GIRL" ? "BOY" : "boy")
@@ -1940,7 +1942,9 @@
           .replace(/\b(lady|Lady|LADY)\b/g, match => match === "Lady" ? "Gentleman" : match === "LADY" ? "GENTLEMAN" : "gentleman");
       }
       if (playerMale) {
-        result = result.replace(/\b(Mistress|mistress)\b/g, match => match === "Mistress" ? "Master" : "master");
+        result = result
+          .replace(/\b(Mistress|mistress)\b/g, match => match === "Mistress" ? "Master" : "master")
+          .replace(/\b(Miss|miss|MISS)\b/g, match => match === "Miss" ? "Sir" : match === "MISS" ? "SIR" : "sir");
       } else {
         result = result.replace(/\b(Master|master)\b/g, match => match === "Master" ? "Mistress" : "mistress");
       }
