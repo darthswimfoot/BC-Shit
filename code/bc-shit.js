@@ -815,6 +815,18 @@
               option?.Name, option?.Description, option?.Label,
               option?.Dialog, option?.Text, option?.Value
             ].map(normalizeHypnoticValue);
+
+        // Modular option labels are localized in AssetStrings.csv rather than
+        // necessarily being embedded in the option object. R133 uses keys in
+        // the form Item<Group><Asset>NameOption<moduleKey><index>.
+        const groupName = item?.Asset?.Group?.Name;
+        if (groupName && assetName && typeof window.TextGet === "function") {
+          const localizedKey = `Item${groupName}${assetName}Option${key}${selected}`;
+          const localizedName = normalizeHypnoticValue(window.TextGet(localizedKey));
+          if (localizedName && localizedName !== normalizeHypnoticValue(localizedKey)) {
+            optionNames.push(localizedName);
+          }
+        }
         if (optionNames.some(name => expectedValues.includes(name))) return true;
       }
       return false;
