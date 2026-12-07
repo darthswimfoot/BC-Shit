@@ -773,17 +773,20 @@
     const hasHypnoticConfiguration = character => {
       for (const item of character?.Appearance || []) {
         const assetName = normalizeHypnoticValue(item?.Asset?.Name);
-        const groupName = item?.Asset?.Group?.Name;
-        const headOrEyes = groupName === "Head" || groupName === "Eyes";
+        const groupName = normalizeHypnoticValue(item?.Asset?.Group?.Name);
+        const headOrEyes = ["head", "eyes", "itemhead", "itemeyes"].includes(groupName);
 
         if (assetName === "hypnoticvisor" || assetName === "fu") return true;
         if (headOrEyes && assetName === "cybertechgasmask" &&
             hasHypnoticOption(item, ["Hypnosis Program"])) return true;
-        if (headOrEyes && assetName === "smoothlatexmask" &&
+        // The in-game display name "Smooth Latex Mask" is DroneMask internally.
+        if (headOrEyes && assetName === "dronemask" &&
             hasHypnoticOption(item, ["Spirals"])) return true;
-        if (assetName === "vrheadset" &&
+        // The display name "VR Headset" is InteractiveVRHeadset internally.
+        if (assetName === "interactivevrheadset" &&
             hasHypnoticOption(item, ["Trance"])) return true;
-        if (assetName === "technohelmet" &&
+        // Techno Helmet's current asset ID includes its variant suffix.
+        if (assetName === "technohelmet1" &&
             hasHypnoticOption(item, ["Hypnotic Visor"])) return true;
       }
       return false;
