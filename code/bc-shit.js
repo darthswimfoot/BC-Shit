@@ -836,7 +836,7 @@
         const assetName = normalizeHypnoticValue(item?.Asset?.Name);
         const rawGroup = item?.Asset?.Group;
         const groupName = normalizeHypnoticValue(rawGroup?.Name ?? rawGroup);
-        const headOrEyes = ["head", "eyes", "itemhead", "itemeyes", "itemhood"].includes(groupName);
+        const headOrEyes = ["head", "eyes", "mask", "itemhead", "itemeyes", "itemhood"].includes(groupName);
         const typeRecord = item?.Property?.TypeRecord || {};
 
         if (assetName === "hypnoticvisor" || assetName === "fu") return true;
