@@ -1092,12 +1092,12 @@
           : { subject: "She", lower: "she", possessive: "her" };
 
       const reactions = {
-        Dominant: `${pronouns.subject} ${isThey ? "try" : "tries"} to resist, but quickly ${isThey ? "fall" : "falls"} under the hypnosis's control anyway.`,
-        Submissive: `${pronouns.subject} eagerly ${isThey ? "submit" : "submits"}, readily falling under the hypnosis's control.`,
+        Dominant: `(${pronouns.subject} ${isThey ? "try" : "tries"} to resist, but quickly ${isThey ? "fall" : "falls"} under the hypnosis's control anyway.)`,
+        Submissive: `(${pronouns.subject} eagerly ${isThey ? "submit" : "submits"}, readily falling under the hypnosis's control.)`,
         Frigid: `Please, don't... (Despite ${pronouns.possessive} attempts to resist, ${pronouns.lower} ${isThey ? "quickly fall" : "quickly falls"} under the hypnosis's control.)`,
         Horny: `Oh god, yes... (Doesn't even resist as ${pronouns.lower} ${isThey ? "fall" : "falls"} under the hypnosis's control.)`,
-        Violent: `${pronouns.subject} ${isThey ? "thrash" : "thrashes"} against the hypnosis, but quickly ${isThey ? "fall" : "falls"} under its control anyway.`,
-        Peaceful: `${pronouns.subject} ${isThey ? "quietly and peacefully submit" : "quietly and peacefully submits"} to the hypnosis's control.`
+        Violent: `(${pronouns.subject} ${isThey ? "thrash" : "thrashes"} against the hypnosis, but quickly ${isThey ? "fall" : "falls"} under its control anyway.)`,
+        Peaceful: `(${pronouns.subject} ${isThey ? "quietly and peacefully submit" : "quietly and peacefully submits"} to the hypnosis's control.)`
       };
       return reactions[winningTrait] || reactions.Dominant;
     };
