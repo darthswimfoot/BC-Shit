@@ -1385,13 +1385,19 @@
       }
       if (!window.__bcShitRequestRecruit(character)) return;
       const accountName = character.AccountName;
-      // Close the conversation and remove the original room instance. The
-      // pending recruitment keeps its object reference and creates the Private
-      // Room copy as PrivateLoad runs during this screen transition.
-      if (typeof window.DialogLeave === "function") window.DialogLeave();
+      // Remove the original room instance before leaving its dialogue. Keep
+      // the pending recruitment's object reference alive for PrivateLoad.
       if (accountName && typeof window.CharacterDelete === "function") {
         window.CharacterDelete(accountName);
       }
+      // CharacterDelete can leave a room NPC in the live character cache.
+      // Explicitly remove this exact NPC (and only this NPC) as a fallback.
+      if (Array.isArray(window.Character)) {
+        for (let i = window.Character.length - 1; i >= 0; i--) {
+          if (window.Character[i] === character) window.Character.splice(i, 1);
+        }
+      }
+      if (typeof window.DialogLeave === "function") window.DialogLeave();
       if (typeof window.CommonSetScreen === "function") {
         window.CommonSetScreen("Room", "Private");
       } else {
