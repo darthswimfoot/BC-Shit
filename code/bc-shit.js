@@ -746,6 +746,7 @@
         : null;
     const hypnoticDialoguePending = new WeakSet();
     const hypnoticMindControlActive = new WeakSet();
+    const hypnoticMindControlOriginalState = new WeakMap();
     const hypnoticConditionState = new WeakMap();
     const hypnoticDialogueCheckQueued = new WeakSet();
     const hypnoticDialogueDeferred = new WeakSet();
@@ -1049,6 +1050,10 @@
         wasActive
       });
       hypnoticConditionState.set(character, active);
+      if (!active && (wasActive || hypnoticMindControlActive.has(character))) {
+        deactivateHypnoticMindControl(character);
+        logHypnoticCharacterState(character, "mind-control-deactivated");
+      }
       if (active && !wasActive) {
         // A newly activated hypnosis setting must interrupt the editor too.
         // Finish the appearance editor through its native Ready handler; its
@@ -1169,9 +1174,28 @@
     ];
     const installHypnoticMindControlDialog = character => {
       if (!character || !Array.isArray(character.Dialog)) return;
+      if (!hypnoticMindControlOriginalState.has(character)) {
+        hypnoticMindControlOriginalState.set(character, {
+          Dialog: character.Dialog,
+          Stage: character.Stage
+        });
+      }
       const existing = character.Dialog.filter(entry => !entry?.BCShitMindControl);
       character.Dialog = existing.concat(hypnoticMindControlDialogEntries.map(entry => ({ ...entry })));
       character.Stage = hypnoticMindControlStage;
+    };
+    const deactivateHypnoticMindControl = character => {
+      if (!character) return;
+      hypnoticMindControlActive.delete(character);
+      const original = hypnoticMindControlOriginalState.get(character);
+      if (original) {
+        character.Dialog = original.Dialog;
+        character.Stage = original.Stage;
+        hypnoticMindControlOriginalState.delete(character);
+      }
+      if (window.CurrentCharacter === character && originalHypnoticCharacterRefreshDialog) {
+        originalHypnoticCharacterRefreshDialog.call(window, character);
+      }
     };
     const getHypnoticWaitIntro = character => {
       const pronounItem = character?.Appearance?.find(item =>
