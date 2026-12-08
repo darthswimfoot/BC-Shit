@@ -2000,9 +2000,44 @@
     recruitButton.appendChild(document.createTextNode("Private Room"));
     document.body.appendChild(recruitButton);
     const roomNpcButtons = new Map();
+    const recruitedOriginEventName = "BCShitRecruitedFrom";
+    const recruitedNpcOriginAccountNames = new Set();
+    const registerRecruitedNpcOrigin = accountName => {
+      const id = String(accountName || "").trim();
+      if (id) recruitedNpcOriginAccountNames.add(id);
+    };
+    const isRecruitedNpcOrigin = character => {
+      const accountName = String(character?.AccountName || "").trim();
+      if (!accountName) return false;
+      if (recruitedNpcOriginAccountNames.has(accountName)) return true;
+      // The origin marker is stored in the recruited Private Room character's
+      // event list, so the exclusion survives a reload and applies in every room.
+      for (const member of (Array.isArray(window.PrivateCharacter) ? window.PrivateCharacter : [])) {
+        const marker = member?.Event?.find(event => event?.Name === recruitedOriginEventName);
+        if (marker && String(marker.Value || "").trim() === accountName) {
+          registerRecruitedNpcOrigin(accountName);
+          return true;
+        }
+      }
+      return false;
+    };
+    // Rebuild the exclusion set from saved Private Room characters at startup.
+    if (Array.isArray(window.PrivateCharacter)) {
+      for (const member of window.PrivateCharacter) {
+        const marker = member?.Event?.find(event => event?.Name === recruitedOriginEventName);
+        if (marker) registerRecruitedNpcOrigin(marker.Value);
+      }
+    }
     const originalDrawCharacterForRecruit = window.DrawCharacter;
     if (typeof originalDrawCharacterForRecruit === "function") {
       window.DrawCharacter = function (character, x, y, zoom, ...rest) {
+        if (isRecruitedNpcOrigin(character)) {
+          for (const [key, button] of roomNpcButtons) {
+            if (button.character === character ||
+                button.character?.AccountName === character.AccountName) roomNpcButtons.delete(key);
+          }
+          return;
+        }
         const result = originalDrawCharacterForRecruit.call(this, character, x, y, zoom, ...rest);
         if (window.CurrentModule === "Room" && window.CurrentScreen !== "Private" &&
             window.CurrentScreen !== "Appearance" && character && character.ID !== 0 &&
@@ -2018,6 +2053,13 @@
           window.DrawButton(dressX, by, 70, 70, "", "White", "Icons/Dress.png", "Change Clothes");
         }
         return result;
+      };
+    }
+    const originalCharacterSetCurrentForRecruit = window.CharacterSetCurrent;
+    if (typeof originalCharacterSetCurrentForRecruit === "function") {
+      window.CharacterSetCurrent = function (character, ...args) {
+        if (isRecruitedNpcOrigin(character)) return;
+        return originalCharacterSetCurrentForRecruit.call(this, character, ...args);
       };
     }
     const recruitCandidate = () => {
@@ -2075,6 +2117,12 @@
           }
           added.Love = pending.record.Love;
           if (pending.record.Title) added.Title = pending.record.Title;
+          if (pending.sourceAccountName) {
+            if (!Array.isArray(added.Event)) added.Event = [];
+            const originMarker = added.Event.find(event => event?.Name === recruitedOriginEventName);
+            if (originMarker) originMarker.Value = pending.sourceAccountName;
+            else added.Event.push({ Name: recruitedOriginEventName, Value: pending.sourceAccountName });
+          }
           if (typeof window.ServerPrivateCharacterSync === "function") window.ServerPrivateCharacterSync();
         } catch (error) {
           void 0;
@@ -2093,12 +2141,21 @@
       if (!window.confirm("Bring " + npc.Name + " to your Private Room?\\n\\n" +
           "Recruitment will complete when you enter your Private Room.")) return false;
       try {
+        const sourceAccountName = String(npc.AccountName || "").trim();
+        if (!sourceAccountName) {
+          window.alert("This NPC has no room identity, so it cannot be safely moved.");
+          return false;
+        }
         const record = makeRecord(npc);
         const now = Number(window.CurrentTime) || Date.now();
         const entry = record.Event.find(e => e.Name === "PrivateRoomEntry");
         if (entry) entry.Value = now;
         else record.Event.push({ Name: "PrivateRoomEntry", Value: now });
-        pendingRecruit = { source: npc, record };
+        const originMarker = record.Event.find(event => event?.Name === recruitedOriginEventName);
+        if (originMarker) originMarker.Value = sourceAccountName;
+        else record.Event.push({ Name: recruitedOriginEventName, Value: sourceAccountName });
+        registerRecruitedNpcOrigin(sourceAccountName);
+        pendingRecruit = { source: npc, record, sourceAccountName };
         recruitButton.style.display = "none";
         // No server writes, PrivateCharacter changes, or NPC initialization
         // while the originating dialogue is still active.
@@ -2190,6 +2247,9 @@
       recruitButton.remove();
       document.removeEventListener("click", onRoomNpcActionCanvasClick, true);
       if (typeof originalDrawCharacterForRecruit === "function") window.DrawCharacter = originalDrawCharacterForRecruit;
+      if (typeof originalCharacterSetCurrentForRecruit === "function") {
+        window.CharacterSetCurrent = originalCharacterSetCurrentForRecruit;
+      }
       if (typeof originalPrivateLoadForRecruit === "function") window.PrivateLoad = originalPrivateLoadForRecruit;
       if (previousRecruitRequest === undefined) delete window.__bcShitRequestRecruit;
       else window.__bcShitRequestRecruit = previousRecruitRequest;
