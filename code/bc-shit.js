@@ -1347,11 +1347,22 @@
     );
     installMindControlGlobal("DialogBCShitHypnoticChangeClothes", () => {
       const character = window.CurrentCharacter;
-      if (!character || character.ID === 0 ||
-          typeof window.CharacterAppearanceLoadCharacter !== "function") return;
+      if (!character || character.ID === 0) return;
+      if (typeof window.__bcShitRequestNpcDress === "function") {
+        window.__bcShitRequestNpcDress(character);
+        return;
+      }
+      if (typeof window.CharacterAppearanceLoadCharacter !== "function") return;
       if (typeof window.DialogLeave === "function") window.DialogLeave();
       window.PrivateCharacterNewClothes = character;
-      window.CharacterAppearanceLoadCharacter(character);
+      const previousClothingOnly = window.__bcShitNpcClothingOnly;
+      window.__bcShitNpcClothingOnly = true;
+      try {
+        window.CharacterAppearanceLoadCharacter(character);
+      } finally {
+        if (previousClothingOnly === undefined) delete window.__bcShitNpcClothingOnly;
+        else window.__bcShitNpcClothingOnly = previousClothingOnly;
+      }
     });
     installMindControlGlobal("DialogBCShitHypnoticChangePose", () =>
       openHypnoticPoseMenu(window.CurrentCharacter)
@@ -1635,7 +1646,8 @@
     const originalAppearanceLoad = window.AppearanceLoad;
     window.AppearanceLoad = function (...args) {
       const target = window.CharacterAppearanceSelection || window.Player;
-      if (!target || target.ID === 0 || !Array.isArray(window.AssetGroup)) {
+      if (window.__bcShitNpcClothingOnly ||
+          !target || target.ID === 0 || !Array.isArray(window.AssetGroup)) {
         return originalAppearanceLoad.apply(this, args);
       }
 
@@ -2113,7 +2125,14 @@
         }
         // Reuse the same target flag and appearance editor as the Private Room Dress button.
         window.PrivateCharacterNewClothes = npc;
-        window.CharacterAppearanceLoadCharacter(npc);
+        const previousClothingOnly = window.__bcShitNpcClothingOnly;
+        window.__bcShitNpcClothingOnly = true;
+        try {
+          window.CharacterAppearanceLoadCharacter(npc);
+        } finally {
+          if (previousClothingOnly === undefined) delete window.__bcShitNpcClothingOnly;
+          else window.__bcShitNpcClothingOnly = previousClothingOnly;
+        }
         return true;
       } catch (error) {
         window.PrivateCharacterNewClothes = previousTarget;
