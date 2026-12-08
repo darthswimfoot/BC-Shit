@@ -1301,7 +1301,7 @@
         }
       }
     };
-    const getHypnoticPossessivePronoun = character => {
+    const getHypnoticReturnPronouns = character => {
       const pronounItem = character?.Appearance?.find(item =>
         item?.Asset?.Group?.Name === "Pronouns" || item?.Asset?.Group === "Pronouns"
       );
@@ -1310,12 +1310,13 @@
         character?.Pronouns?.Subject ?? character?.PronounSubject ??
         character?.Pronouns?.subject ?? ""
       ).trim();
-      if (/^they/i.test(pronounAsset) || /^they$/i.test(subjectSetting)) return "their";
       if (/^(He|Male)/i.test(pronounAsset) || /^he$/i.test(subjectSetting) ||
           (!pronounAsset && !subjectSetting &&
            (character?.AssetFamily === "Male3DCG" ||
-            character?.Gender === "Male" || character?.Gender === "M"))) return "his";
-      return "her";
+            character?.Gender === "Male" || character?.Gender === "M"))) {
+        return { subject: "he", possessive: "his" };
+      }
+      return { subject: "she", possessive: "her" };
     };
     const deactivateHypnoticMindControl = character => {
       if (!character) return;
@@ -1338,7 +1339,8 @@
       if (window.CurrentCharacter === character && originalHypnoticCharacterRefreshDialog) {
         originalHypnoticCharacterRefreshDialog.call(window, character);
       }
-      const releaseMessage = `(The hypnosis is gone, and the NPC returns to ${getHypnoticPossessivePronoun(character)} previous state.)`;
+      const returnPronouns = getHypnoticReturnPronouns(character);
+      const releaseMessage = `(The hypnosis is gone, and ${returnPronouns.subject} returns to ${returnPronouns.possessive} previous state.)`;
       if (window.CurrentCharacter === character) {
         character.CurrentDialog = releaseMessage;
       } else {
