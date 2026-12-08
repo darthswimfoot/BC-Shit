@@ -1336,8 +1336,16 @@
         }
         hypnoticCanTalkOriginalState.delete(character);
       }
-      if (window.CurrentCharacter === character && originalHypnoticCharacterRefreshDialog) {
-        originalHypnoticCharacterRefreshDialog.call(window, character);
+      if (window.CurrentCharacter === character) {
+        if (originalHypnoticCharacterRefreshDialog) {
+          originalHypnoticCharacterRefreshDialog.call(window, character);
+        }
+        // Rebuild the DOM dialog menu after restoring the NPC's original
+        // dialogue array and stage; refreshing the character alone can leave
+        // the old custom hypnosis options visible in the currently open menu.
+        if (originalHypnoticDialogChangeMode) {
+          originalHypnoticDialogChangeMode.call(window, "dialog");
+        }
       }
       const returnPronouns = getHypnoticReturnPronouns(character);
       const releaseMessage = `(The hypnosis is gone, and ${returnPronouns.subject} returns to ${returnPronouns.possessive} previous state.)`;
