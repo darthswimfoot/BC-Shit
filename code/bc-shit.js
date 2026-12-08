@@ -746,6 +746,7 @@
         : null;
     const hypnoticDialoguePending = new WeakSet();
     const hypnoticMindControlActive = new WeakSet();
+    const hypnoticSilentItemChanges = new WeakSet();
     const hypnoticMindControlOriginalState = new WeakMap();
     const hypnoticCanTalkOriginalState = new WeakMap();
     const hypnoticConditionState = new WeakMap();
@@ -1041,6 +1042,51 @@
         }
       });
     };
+
+    // Hypnotized NPCs are silent while an item is equipped or removed.
+    // Inventory actions publish their chat reaction immediately after the
+    // inventory API returns, so keep a one-microtask marker on the target and
+    // suppress only the matching character's action publication.
+    if (!window.__bcShitHypnoticSilenceInstalled &&
+        typeof window.InventoryWear === "function" &&
+        typeof window.InventoryRemove === "function" &&
+        typeof window.ChatRoomPublishAction === "function") {
+      const originalHypnoticInventoryWear = window.InventoryWear;
+      const originalHypnoticInventoryRemove = window.InventoryRemove;
+      const originalHypnoticChatRoomPublishAction = window.ChatRoomPublishAction;
+      const markHypnoticItemChange = character => {
+        if (!character || character === window.Player ||
+            !(hypnoticMindControlActive.has(character) ||
+              hypnoticConditionState.get(character) === true ||
+              hasHypnoticConfiguration(character))) return;
+        hypnoticSilentItemChanges.add(character);
+        queueMicrotask(() => hypnoticSilentItemChanges.delete(character));
+      };
+      const silentInventoryWear = function (character, ...args) {
+        markHypnoticItemChange(character);
+        return originalHypnoticInventoryWear.call(this, character, ...args);
+      };
+      const silentInventoryRemove = function (character, ...args) {
+        markHypnoticItemChange(character);
+        return originalHypnoticInventoryRemove.call(this, character, ...args);
+      };
+      const silentChatRoomPublishAction = function (character, ...args) {
+        if (character && hypnoticSilentItemChanges.has(character)) return true;
+        return originalHypnoticChatRoomPublishAction.call(this, character, ...args);
+      };
+      window.InventoryWear = silentInventoryWear;
+      window.InventoryRemove = silentInventoryRemove;
+      window.ChatRoomPublishAction = silentChatRoomPublishAction;
+      window.__bcShitHypnoticSilenceInstalled = true;
+      restores.push(() => {
+        if (window.InventoryWear === silentInventoryWear) window.InventoryWear = originalHypnoticInventoryWear;
+        if (window.InventoryRemove === silentInventoryRemove) window.InventoryRemove = originalHypnoticInventoryRemove;
+        if (window.ChatRoomPublishAction === silentChatRoomPublishAction) {
+          window.ChatRoomPublishAction = originalHypnoticChatRoomPublishAction;
+        }
+        delete window.__bcShitHypnoticSilenceInstalled;
+      });
+    }
 
     const checkHypnoticConfiguration = character => {
       if (!character || character === window.Player) return;
