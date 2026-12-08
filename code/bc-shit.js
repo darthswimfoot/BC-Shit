@@ -1216,9 +1216,12 @@
       const allowedTransient = Array.isArray(character.AllowedActivePose)
         ? character.AllowedActivePose
         : [];
+      const specialFullBodyPoses = new Set(["AllFours", "Hogtied"]);
       const poses = window.PoseFemale3DCG.filter(pose =>
         pose && pose.Category &&
-        (pose.AllowMenu || (pose.AllowMenuTransient && allowedTransient.includes(pose.Name)))
+        (pose.AllowMenu ||
+         (pose.AllowMenuTransient && allowedTransient.includes(pose.Name)) ||
+         (pose.Category === "BodyFull" && specialFullBodyPoses.has(pose.Name)))
       );
       if (!poses.length) {
         window.alert("No poses are available for this character.");
