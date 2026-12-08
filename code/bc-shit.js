@@ -1042,6 +1042,49 @@
       });
     };
 
+    // R133's Private Room item flow does not use ChatRoomPublishAction.
+    // DialogProgress assigns the NPC's item-reaction text through:
+    // DialogFind(C, itemName/RemoveItemName, groupName/RemoveGroupName).
+    // Suppress only that exact item-change lookup for a hypnotized NPC; the
+    // inventory operation itself has already completed and remains untouched.
+    if (!window.__bcShitHypnoticItemDialogueInstalled &&
+        typeof window.DialogFind === "function") {
+      const originalHypnoticDialogFind = window.DialogFind;
+      const silentHypnoticDialogFind = function (character, keyWord1, keyWord2, ...args) {
+        const focusedGroupName = character?.FocusGroup?.Name;
+        const wornItemName = focusedGroupName && window.InventoryGet
+          ? window.InventoryGet(character, focusedGroupName)?.Asset?.Name
+          : null;
+        const isEquipOrSwapReaction =
+          typeof keyWord1 === "string" &&
+          typeof keyWord2 === "string" &&
+          keyWord2 === focusedGroupName &&
+          !!wornItemName &&
+          keyWord1 === wornItemName;
+        const isRemovalReaction =
+          typeof keyWord1 === "string" &&
+          typeof keyWord2 === "string" &&
+          !!focusedGroupName &&
+          keyWord2 === "Remove" + focusedGroupName &&
+          keyWord1.startsWith("Remove");
+        const isHypnotized =
+          character && character !== window.Player &&
+          (hypnoticMindControlActive.has(character) ||
+           hypnoticConditionState.get(character) === true ||
+           hasHypnoticConfiguration(character));
+        if (isHypnotized && (isEquipOrSwapReaction || isRemovalReaction)) return "";
+        return originalHypnoticDialogFind.call(this, character, keyWord1, keyWord2, ...args);
+      };
+      window.DialogFind = silentHypnoticDialogFind;
+      window.__bcShitHypnoticItemDialogueInstalled = true;
+      restores.push(() => {
+        if (window.DialogFind === silentHypnoticDialogFind) {
+          window.DialogFind = originalHypnoticDialogFind;
+        }
+        delete window.__bcShitHypnoticItemDialogueInstalled;
+      });
+    }
+
     // A hypnotized NPC is a silent, non-responsive blank state. Suppress
     // native action messages at the game's action publisher itself rather
     // than trying to time the inventory calls that may trigger them.
