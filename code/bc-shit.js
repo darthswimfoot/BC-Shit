@@ -1127,7 +1127,7 @@
         Option: "Change your clothes.",
         Result: "...",
         NextStage: hypnoticMindControlStage,
-        Function: "BCShitHypnoticChangeClothes()",
+        Function: "DialogBCShitHypnoticChangeClothes()",
         BCShitMindControl: true
       },
       {
@@ -1135,7 +1135,7 @@
         Option: "Change your pose.",
         Result: "...",
         NextStage: hypnoticMindControlStage,
-        Function: "BCShitHypnoticChangePose()",
+        Function: "DialogBCShitHypnoticChangePose()",
         BCShitMindControl: true
       },
       {
@@ -1143,8 +1143,8 @@
         Option: "Go to bed.",
         Result: "...",
         NextStage: hypnoticMindControlStage,
-        Function: "BCShitHypnoticGoToBed()",
-        Prerequisite: "BCShitHypnoticCanGoToBed()",
+        Function: "DialogBCShitHypnoticGoToBed()",
+        Prerequisite: "DialogBCShitHypnoticCanGoToBed()",
         BCShitMindControl: true
       },
       {
@@ -1152,8 +1152,8 @@
         Option: "Come to my room.",
         Result: "...",
         NextStage: hypnoticMindControlStage,
-        Function: "BCShitHypnoticComeToRoom()",
-        Prerequisite: "BCShitHypnoticCanComeToRoom()",
+        Function: "DialogBCShitHypnoticComeToRoom()",
+        Prerequisite: "DialogBCShitHypnoticCanComeToRoom()",
         BCShitMindControl: true
       }
     ];
@@ -1339,13 +1339,13 @@
       });
       window[name] = fn;
     };
-    installMindControlGlobal("BCShitHypnoticCanGoToBed", () =>
+    installMindControlGlobal("DialogBCShitHypnoticCanGoToBed", () =>
       canHypnoticNpcGoToBed(window.CurrentCharacter)
     );
-    installMindControlGlobal("BCShitHypnoticCanComeToRoom", () =>
+    installMindControlGlobal("DialogBCShitHypnoticCanComeToRoom", () =>
       canHypnoticNpcComeToRoom(window.CurrentCharacter)
     );
-    installMindControlGlobal("BCShitHypnoticChangeClothes", () => {
+    installMindControlGlobal("DialogBCShitHypnoticChangeClothes", () => {
       const character = window.CurrentCharacter;
       if (!character || character.ID === 0 ||
           typeof window.CharacterAppearanceLoadCharacter !== "function") return;
@@ -1353,10 +1353,10 @@
       window.PrivateCharacterNewClothes = character;
       window.CharacterAppearanceLoadCharacter(character);
     });
-    installMindControlGlobal("BCShitHypnoticChangePose", () =>
+    installMindControlGlobal("DialogBCShitHypnoticChangePose", () =>
       openHypnoticPoseMenu(window.CurrentCharacter)
     );
-    installMindControlGlobal("BCShitHypnoticGoToBed", () => {
+    installMindControlGlobal("DialogBCShitHypnoticGoToBed", () => {
       const character = window.CurrentCharacter;
       if (!canHypnoticNpcGoToBed(character) || typeof window.PrivateEnterBed !== "function") return;
       window.PrivateEnterBed();
@@ -1365,7 +1365,7 @@
       if (typeof window.ServerPrivateCharacterSync === "function") window.ServerPrivateCharacterSync();
       if (typeof window.DialogLeave === "function") window.DialogLeave();
     });
-    installMindControlGlobal("BCShitHypnoticComeToRoom", () => {
+    installMindControlGlobal("DialogBCShitHypnoticComeToRoom", () => {
       const character = window.CurrentCharacter;
       if (!canHypnoticNpcComeToRoom(character)) return;
       if (typeof window.__bcShitRequestRecruit !== "function") {
