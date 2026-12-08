@@ -1033,6 +1033,9 @@
         if (window.CurrentScreen === "Appearance" &&
             window.CharacterAppearanceSelection === character &&
             typeof window.CharacterAppearanceReady === "function") {
+          // Mark this newly activated configuration so the Ready wrapper
+          // opens the hypnosis dialogue only for this transition.
+          hypnoticDialogueDeferred.add(character);
           window.CharacterAppearanceReady(character);
         } else {
           openHypnoticDialogue(character);
@@ -1204,8 +1207,7 @@
         // Capture the selection before the native function changes screens.
         const target = character || window.CharacterAppearanceSelection || window.CurrentCharacter;
         const result = originalHypnoticAppearanceReady.apply(this, [character, ...args]);
-        if (target && (hypnoticDialogueDeferred.has(target) ||
-            hasHypnoticConfiguration(target))) {
+        if (target && hypnoticDialogueDeferred.has(target)) {
           hypnoticDialogueDeferred.delete(target);
           // Let the native appearance transition finish before opening the
           // dialogue; a microtask can run while the editor is still active.
