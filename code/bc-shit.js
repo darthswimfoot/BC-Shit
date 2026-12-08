@@ -981,7 +981,11 @@
     };
 
     const openHypnoticDialogue = character => {
-      if (!character || character === window.Player ||
+      // Private Room characters can finish loading while the player is still
+      // on the login/main-menu screen. Never let that background scan switch
+      // the selected character or open dialogue outside the actual game room.
+      if (window.CurrentScreen !== "Room" ||
+          !character || character === window.Player ||
           hypnoticDialogueCheckQueued.has(character)) return;
       hypnoticDialogueCheckQueued.add(character);
       logHypnoticCharacterState(character, "dialogue-open-queued");
