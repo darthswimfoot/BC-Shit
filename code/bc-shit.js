@@ -1050,8 +1050,6 @@
     // Trait values are signed: positive favors the first trait, negative the opposite.
     // Ties are resolved Dominant/Submissive > Frigid/Horny > Peaceful/Violent.
     const getHypnoticIntro = character => {
-      if (typeof window.NPCTraitGet !== "function") return "Something.";
-
       const getTrait = name => {
         const value = Number(window.NPCTraitGet(character, name));
         return Number.isFinite(value) ? value : 0;
