@@ -1480,36 +1480,6 @@
       return originalHypnoticDialogIntro.apply(this, args);
     };
 
-    // A gag prevents an NPC from speaking, but it should not prevent a
-    // hypnotized NPC from carrying out the player's nonverbal commands.
-    // Temporarily expose CanTalk only while processing this custom menu's
-    // click, then restore the exact prior property state immediately.
-    const originalHypnoticDialogClick =
-      typeof window.DialogClick === "function" ? window.DialogClick : null;
-    if (originalHypnoticDialogClick) {
-      window.DialogClick = function (...args) {
-        const character = window.CurrentCharacter;
-        if (!character || !hypnoticMindControlActive.has(character) ||
-            character.Stage !== hypnoticMindControlStage) {
-          return originalHypnoticDialogClick.apply(this, args);
-        }
-        const hadOwnCanTalk = Object.prototype.hasOwnProperty.call(character, "CanTalk");
-        const ownCanTalkDescriptor = hadOwnCanTalk
-          ? Object.getOwnPropertyDescriptor(character, "CanTalk")
-          : null;
-        try {
-          character.CanTalk = () => true;
-          return originalHypnoticDialogClick.apply(this, args);
-        } finally {
-          if (hadOwnCanTalk) {
-            Object.defineProperty(character, "CanTalk", ownCanTalkDescriptor);
-          } else {
-            delete character.CanTalk;
-          }
-        }
-      };
-    }
-
     // Equipping items and the appearance editor's target setter are observed
     // directly. Extended-option controls can mutate Property without passing
     // the character to a setter, so re-scan the selected NPC after UI clicks.
