@@ -1189,10 +1189,16 @@
       typeof window.PrivateBedActive === "function" && window.PrivateBedActive() &&
       typeof window.PrivateBedCount === "function" && window.PrivateBedCount() <= 3
     );
-    const canHypnoticNpcComeToRoom = character =>
-      !!(character && !isHypnoticPrivateRoom() &&
-        Array.isArray(window.PrivateCharacter) &&
-        !window.PrivateCharacter.includes(character));
+    const canHypnoticNpcComeToRoom = character => {
+      if (!character || isHypnoticPrivateRoom() ||
+          !Array.isArray(window.PrivateCharacter) ||
+          window.PrivateCharacter.includes(character)) return false;
+      if (typeof window.LogQuery === "function" &&
+          !window.LogQuery("RentRoom", "PrivateRoom")) return false;
+      if (Number.isFinite(Number(window.PrivateCharacterMax)) &&
+          window.PrivateCharacter.length >= Number(window.PrivateCharacterMax)) return false;
+      return true;
+    };
     let hypnoticPoseMenu = null;
     let hypnoticPoseMenuTarget = null;
     const closeHypnoticPoseMenu = (resumeDialogue = true) => {
@@ -1366,8 +1372,19 @@
         window.alert("The Private Room recruitment function is unavailable.");
         return;
       }
-      if (window.__bcShitRequestRecruit(character) && typeof window.DialogLeave === "function") {
-        window.DialogLeave();
+      if (!window.__bcShitRequestRecruit(character)) return;
+      const accountName = character.AccountName;
+      // Close the conversation and remove the original room instance. The
+      // pending recruitment keeps its object reference and creates the Private
+      // Room copy as PrivateLoad runs during this screen transition.
+      if (typeof window.DialogLeave === "function") window.DialogLeave();
+      if (accountName && typeof window.CharacterDelete === "function") {
+        window.CharacterDelete(accountName);
+      }
+      if (typeof window.CommonSetScreen === "function") {
+        window.CommonSetScreen("Room", "Private");
+      } else {
+        window.alert("NPC recruitment was queued, but the Private Room screen could not be opened.");
       }
     });
     // R133 calls DialogIntro() with no arguments from CharacterSetCurrent;
