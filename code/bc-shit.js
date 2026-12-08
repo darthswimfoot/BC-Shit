@@ -981,10 +981,16 @@
     };
 
     const openHypnoticDialogue = character => {
-      // Private Room characters can finish loading while the player is on
-      // the login screen. Suppress only that startup case; hypnosis triggers
-      // must still work from the appearance editor and other normal screens.
+      // A Private Room NPC can finish loading during login and be scanned
+      // after the game has already left its Login screen. Only allow that
+      // NPC's automatic hypnosis dialogue in the Private Room itself, or
+      // when the player deliberately edits that NPC in the Appearance screen.
+      const isPrivateRoomCharacter =
+        Array.isArray(window.PrivateCharacter) && window.PrivateCharacter.includes(character);
       if (window.CurrentScreen === "Login" ||
+          (isPrivateRoomCharacter &&
+           window.CurrentScreen !== "Private" &&
+           window.CurrentScreen !== "Appearance") ||
           !character || character === window.Player ||
           hypnoticDialogueCheckQueued.has(character)) return;
       hypnoticDialogueCheckQueued.add(character);
