@@ -854,10 +854,17 @@
         if (assetName === "dronemask" &&
             (Number(typeRecord.e) === 2 ||
              hasHypnoticOption(item, ["Open with Spirals", "Spirals"]))) return true;
-        // R133 InteractiveVRHeadset modular Background option: b5 is HypnoticSpiral.
-        if (assetName === "interactivevrheadset" && Number(typeRecord.b) === 5) return true;
-        // R133 TechnoHelmet1 modular Visor option: v5 is Hypnotic Visor.
-        if (assetName === "technohelmet1" && Number(typeRecord.v) === 5) return true;
+        // InteractiveVRHeadset activates hypnosis through its modular Background
+        // option. Resolve the selected option by its actual label so crafted
+        // variants are recognized even when their stored index differs.
+        if (assetName === "interactivevrheadset" &&
+            (Number(typeRecord.b) === 5 ||
+             hasHypnoticOption(item, ["HypnoticSpiral", "Hypnotic Spiral"]))) return true;
+        // TechnoHelmet1 activates hypnosis through its modular Visor option.
+        // Use the option label as well as the standard R133 index for crafted items.
+        if (assetName === "technohelmet1" &&
+            (Number(typeRecord.v) === 5 ||
+             hasHypnoticOption(item, ["Hypnotic Visor", "HypnoticVisor"]))) return true;
       }
       return false;
     };
