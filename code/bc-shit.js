@@ -1251,6 +1251,15 @@
         Function: "DialogBCShitHypnoticComeToRoom()",
         Prerequisite: "DialogBCShitHypnoticCanComeToRoom()",
         BCShitMindControl: true
+      },
+      {
+        Stage: hypnoticMindControlStage,
+        Option: "Leave my room.",
+        Result: "...",
+        NextStage: hypnoticMindControlStage,
+        Function: "DialogBCShitHypnoticLeaveRoom()",
+        Prerequisite: "DialogBCShitHypnoticCanLeaveRoom()",
+        BCShitMindControl: true
       }
     ];
     const installHypnoticMindControlDialog = character => {
@@ -1391,6 +1400,10 @@
           window.PrivateCharacter.length >= Number(window.PrivateCharacterMax)) return false;
       return true;
     };
+    const canHypnoticNpcLeaveRoom = character =>
+      !!(isHypnoticPrivateRoom() && character &&
+         Array.isArray(window.PrivateCharacter) &&
+         window.PrivateCharacter.includes(character));
     let hypnoticPoseMenu = null;
     let hypnoticPoseMenuTarget = null;
     const closeHypnoticPoseMenu = (resumeDialogue = true) => {
@@ -1542,6 +1555,9 @@
     installMindControlGlobal("DialogBCShitHypnoticCanComeToRoom", () =>
       canHypnoticNpcComeToRoom(window.CurrentCharacter)
     );
+    installMindControlGlobal("DialogBCShitHypnoticCanLeaveRoom", () =>
+      canHypnoticNpcLeaveRoom(window.CurrentCharacter)
+    );
     installMindControlGlobal("DialogBCShitHypnoticChangeClothes", () => {
       const character = window.CurrentCharacter;
       if (!character || character.ID === 0) return;
@@ -1572,6 +1588,23 @@
       if (typeof window.CharacterRefresh === "function") window.CharacterRefresh(character, false);
       if (typeof window.ServerPrivateCharacterSync === "function") window.ServerPrivateCharacterSync();
       if (typeof window.DialogLeave === "function") window.DialogLeave();
+    });
+    installMindControlGlobal("DialogBCShitHypnoticLeaveRoom", () => {
+      const character = window.CurrentCharacter;
+      if (!canHypnoticNpcLeaveRoom(character)) return;
+      const characterName = character.Name || character.AccountName || "this NPC";
+      if (!window.confirm(`Are you sure you want ${characterName} to leave your Private Room?`)) return;
+      const index = window.PrivateCharacter.indexOf(character);
+      if (index < 0) return;
+      if (typeof window.DialogLeave === "function") window.DialogLeave();
+      window.PrivateCharacter.splice(index, 1);
+      character.PrivateBed = false;
+      if (typeof window.CharacterRefresh === "function") {
+        window.CharacterRefresh(character, false);
+      }
+      if (typeof window.ServerPrivateCharacterSync === "function") {
+        window.ServerPrivateCharacterSync();
+      }
     });
     installMindControlGlobal("DialogBCShitHypnoticComeToRoom", () => {
       const character = window.CurrentCharacter;
