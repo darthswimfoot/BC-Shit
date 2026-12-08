@@ -1307,7 +1307,9 @@
             alignItems: "center", justifyContent: "center", gap: "5px"
           });
           const icon = document.createElement("img");
-          icon.src = "Icons/Poses/" + pose.Name + ".png";
+          icon.src = pose.Name === "Hogtied"
+            ? "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@main/sprites/hogtiepose.png"
+            : "Icons/Poses/" + pose.Name + ".png";
           icon.alt = "";
           Object.assign(icon.style, { width: "64px", height: "64px", objectFit: "contain" });
           icon.onerror = () => { icon.style.display = "none"; };
