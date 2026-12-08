@@ -1308,7 +1308,7 @@
           });
           const icon = document.createElement("img");
           icon.src = pose.Name === "Hogtied"
-            ? "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@main/sprites/hogtiepose.png"
+            ? "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@00a7a1ca110e4d7395db0c46666ea1dc7918e725/sprites/hogtiepose.png"
             : "Icons/Poses/" + pose.Name + ".png";
           icon.alt = "";
           Object.assign(icon.style, { width: "64px", height: "64px", objectFit: "contain" });
