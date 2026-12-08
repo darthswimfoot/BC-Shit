@@ -747,6 +747,7 @@
     const hypnoticDialoguePending = new WeakSet();
     const hypnoticMindControlActive = new WeakSet();
     const hypnoticMindControlOriginalState = new WeakMap();
+    const hypnoticCanTalkOriginalState = new WeakMap();
     const hypnoticConditionState = new WeakMap();
     const hypnoticDialogueCheckQueued = new WeakSet();
     const hypnoticDialogueDeferred = new WeakSet();
@@ -1183,6 +1184,42 @@
       const existing = character.Dialog.filter(entry => !entry?.BCShitMindControl);
       character.Dialog = existing.concat(hypnoticMindControlDialogEntries.map(entry => ({ ...entry })));
       character.Stage = hypnoticMindControlStage;
+
+      // R133's DOM dialog menu can leave custom action buttons inert when the
+      // selected NPC cannot talk (for example, while gagged). The old canvas
+      // DialogClick hook does not cover these DOM button callbacks. Temporarily
+      // make only this active mind-control dialog pass CanTalk checks, while
+      // preserving the NPC's normal gag behavior everywhere else.
+      if (!hypnoticCanTalkOriginalState.has(character) &&
+          typeof character.CanTalk === "function") {
+        let canTalk = true;
+        try { canTalk = !!character.CanTalk(); } catch { canTalk = false; }
+        if (!canTalk) {
+          const hadOwnCanTalk = Object.prototype.hasOwnProperty.call(character, "CanTalk");
+          const ownCanTalkDescriptor = hadOwnCanTalk
+            ? Object.getOwnPropertyDescriptor(character, "CanTalk")
+            : null;
+          const originalCanTalk = character.CanTalk;
+          try {
+            Object.defineProperty(character, "CanTalk", {
+              configurable: true,
+              enumerable: ownCanTalkDescriptor?.enumerable ?? true,
+              writable: true,
+              value: function (...args) {
+                if (window.CurrentCharacter === character &&
+                    character.Stage === hypnoticMindControlStage) return true;
+                return originalCanTalk.apply(this, args);
+              }
+            });
+            hypnoticCanTalkOriginalState.set(character, {
+              hadOwnCanTalk,
+              ownCanTalkDescriptor
+            });
+          } catch (error) {
+            console.warn("[BC-Shit Hypnosis] Could not enable gagged mind-control dialog actions.", error);
+          }
+        }
+      }
     };
     const deactivateHypnoticMindControl = character => {
       if (!character) return;
@@ -1192,6 +1229,15 @@
         character.Dialog = original.Dialog;
         character.Stage = original.Stage;
         hypnoticMindControlOriginalState.delete(character);
+      }
+      const canTalkState = hypnoticCanTalkOriginalState.get(character);
+      if (canTalkState) {
+        if (canTalkState.hadOwnCanTalk) {
+          Object.defineProperty(character, "CanTalk", canTalkState.ownCanTalkDescriptor);
+        } else {
+          delete character.CanTalk;
+        }
+        hypnoticCanTalkOriginalState.delete(character);
       }
       if (window.CurrentCharacter === character && originalHypnoticCharacterRefreshDialog) {
         originalHypnoticCharacterRefreshDialog.call(window, character);
