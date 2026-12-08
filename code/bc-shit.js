@@ -745,6 +745,7 @@
         ? window.CharacterRefreshDialog
         : null;
     const hypnoticDialoguePending = new WeakSet();
+    const hypnoticMindControlActive = new WeakSet();
     const hypnoticConditionState = new WeakMap();
     const hypnoticDialogueCheckQueued = new WeakSet();
     const hypnoticDialogueDeferred = new WeakSet();
@@ -1058,7 +1059,9 @@
     // Seed existing state so merely opening an editor does not activate a
     // character whose hypnotic item was already configured before this script.
     for (const character of hypnoticCharacters()) {
-      hypnoticConditionState.set(character, hasHypnoticConfiguration(character));
+      const active = hasHypnoticConfiguration(character);
+      hypnoticConditionState.set(character, active);
+      if (active) hypnoticMindControlActive.add(character);
     }
 
     // Pick one hypnosis reaction from the NPC's three strongest personality axes.
@@ -1117,15 +1120,280 @@
       return reactions[winningTrait] || reactions.Dominant;
     };
 
+    const hypnoticMindControlStage = "BCShitMindControl";
+    const hypnoticMindControlDialogEntries = [
+      {
+        Stage: hypnoticMindControlStage,
+        Option: "Change your clothes.",
+        Result: "...",
+        NextStage: hypnoticMindControlStage,
+        Function: "BCShitHypnoticChangeClothes()",
+        BCShitMindControl: true
+      },
+      {
+        Stage: hypnoticMindControlStage,
+        Option: "Change your pose.",
+        Result: "...",
+        NextStage: hypnoticMindControlStage,
+        Function: "BCShitHypnoticChangePose()",
+        BCShitMindControl: true
+      },
+      {
+        Stage: hypnoticMindControlStage,
+        Option: "Go to bed.",
+        Result: "...",
+        NextStage: hypnoticMindControlStage,
+        Function: "BCShitHypnoticGoToBed()",
+        Prerequisite: "BCShitHypnoticCanGoToBed()",
+        BCShitMindControl: true
+      },
+      {
+        Stage: hypnoticMindControlStage,
+        Option: "Come to my room.",
+        Result: "...",
+        NextStage: hypnoticMindControlStage,
+        Function: "BCShitHypnoticComeToRoom()",
+        Prerequisite: "BCShitHypnoticCanComeToRoom()",
+        BCShitMindControl: true
+      }
+    ];
+    const installHypnoticMindControlDialog = character => {
+      if (!character || !Array.isArray(character.Dialog)) return;
+      const existing = character.Dialog.filter(entry => !entry?.BCShitMindControl);
+      character.Dialog = existing.concat(hypnoticMindControlDialogEntries.map(entry => ({ ...entry })));
+      character.Stage = hypnoticMindControlStage;
+    };
+    const getHypnoticWaitIntro = character => {
+      const pronounItem = character?.Appearance?.find(item =>
+        item?.Asset?.Group?.Name === "Pronouns" || item?.Asset?.Group === "Pronouns"
+      );
+      const pronounAsset = String(pronounItem?.Asset?.Name ?? "");
+      const subjectSetting = String(
+        character?.Pronouns?.Subject ?? character?.PronounSubject ??
+        character?.Pronouns?.subject ?? ""
+      ).trim();
+      const isThey = /^they/i.test(pronounAsset) || /^they$/i.test(subjectSetting);
+      const isHe = !isThey && (
+        /^(He|Male)/i.test(pronounAsset) || /^he$/i.test(subjectSetting) ||
+        (!pronounAsset && !subjectSetting &&
+          (character?.AssetFamily === "Male3DCG" ||
+           character?.Gender === "Male" || character?.Gender === "M"))
+      );
+      const subject = isThey ? "They" : isHe ? "He" : "She";
+      return `(${subject} waits patiently, silently, for instruction.)`;
+    };
+    const isHypnoticPrivateRoom = () =>
+      window.CurrentModule === "Room" && window.CurrentScreen === "Private";
+    const canHypnoticNpcGoToBed = character => !!(
+      isHypnoticPrivateRoom() && character && !character.PrivateBed &&
+      typeof window.PrivateBedActive === "function" && window.PrivateBedActive() &&
+      typeof window.PrivateBedCount === "function" && window.PrivateBedCount() <= 3
+    );
+    const canHypnoticNpcComeToRoom = character =>
+      !!(character && !isHypnoticPrivateRoom() &&
+        Array.isArray(window.PrivateCharacter) &&
+        !window.PrivateCharacter.includes(character));
+    let hypnoticPoseMenu = null;
+    let hypnoticPoseMenuTarget = null;
+    const closeHypnoticPoseMenu = (resumeDialogue = true) => {
+      const target = hypnoticPoseMenuTarget;
+      hypnoticPoseMenuTarget = null;
+      if (hypnoticPoseMenu) hypnoticPoseMenu.remove();
+      hypnoticPoseMenu = null;
+      if (resumeDialogue && target && typeof window.CharacterSetCurrent === "function") {
+        window.CharacterSetCurrent(target);
+      }
+    };
+    const openHypnoticPoseMenu = character => {
+      if (!character || !Array.isArray(window.PoseFemale3DCG)) return;
+      if (typeof window.DialogLeave === "function") window.DialogLeave();
+      const allowedTransient = Array.isArray(character.AllowedActivePose)
+        ? character.AllowedActivePose
+        : [];
+      const poses = window.PoseFemale3DCG.filter(pose =>
+        pose && pose.Category &&
+        (pose.AllowMenu || (pose.AllowMenuTransient && allowedTransient.includes(pose.Name)))
+      );
+      if (!poses.length) {
+        window.alert("No poses are available for this character.");
+        window.CharacterSetCurrent?.(character);
+        return;
+      }
+      const categories = [];
+      for (const pose of poses) {
+        let group = categories.find(entry => entry.name === pose.Category);
+        if (!group) {
+          group = { name: pose.Category, poses: [] };
+          categories.push(group);
+        }
+        group.poses.push(pose);
+      }
+      const overlay = document.createElement("div");
+      overlay.id = "bc-shit-hypnotic-pose-menu";
+      Object.assign(overlay.style, {
+        position: "fixed", inset: "0", zIndex: "1000000",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        padding: "20px", boxSizing: "border-box",
+        background: "rgba(0,0,0,.78)"
+      });
+      const panel = document.createElement("div");
+      Object.assign(panel.style, {
+        width: "min(900px, 96vw)", maxHeight: "88vh", overflowY: "auto",
+        padding: "18px", boxSizing: "border-box", borderRadius: "10px",
+        background: "#222", color: "#fff", border: "2px solid #aaa",
+        fontFamily: "Arial, sans-serif"
+      });
+      const header = document.createElement("div");
+      Object.assign(header.style, {
+        display: "flex", justifyContent: "space-between", alignItems: "center",
+        gap: "12px", marginBottom: "14px", fontSize: "20px", fontWeight: "bold"
+      });
+      const heading = document.createElement("span");
+      heading.textContent = "Change Pose";
+      const close = document.createElement("button");
+      close.type = "button";
+      close.textContent = "×";
+      Object.assign(close.style, { fontSize: "26px", width: "42px", height: "42px", cursor: "pointer" });
+      close.addEventListener("click", () => closeHypnoticPoseMenu(true));
+      header.append(heading, close);
+      panel.appendChild(header);
+      for (const category of categories) {
+        const section = document.createElement("section");
+        section.style.marginBottom = "16px";
+        const title = document.createElement("div");
+        title.textContent = category.name;
+        Object.assign(title.style, { fontSize: "15px", fontWeight: "bold", margin: "8px 0" });
+        const grid = document.createElement("div");
+        Object.assign(grid.style, {
+          display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(88px, 1fr))",
+          gap: "8px"
+        });
+        for (const pose of category.poses) {
+          const active = Array.isArray(character.ActivePose)
+            ? character.ActivePose.includes(pose.Name)
+            : character.ActivePose === pose.Name;
+          const canChange = typeof character.CanChangeToPose === "function"
+            ? character.CanChangeToPose(pose.Name)
+            : true;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.disabled = !canChange;
+          button.title = pose.Name;
+          Object.assign(button.style, {
+            minHeight: "100px", padding: "7px", cursor: canChange ? "pointer" : "not-allowed",
+            opacity: canChange ? "1" : ".45",
+            color: "#fff", background: active ? "#754a77" : "#444",
+            border: active ? "2px solid #e5a8ed" : "1px solid #888",
+            borderRadius: "6px", display: "flex", flexDirection: "column",
+            alignItems: "center", justifyContent: "center", gap: "5px"
+          });
+          const icon = document.createElement("img");
+          icon.src = "Icons/Poses/" + pose.Name + ".png";
+          icon.alt = "";
+          Object.assign(icon.style, { width: "64px", height: "64px", objectFit: "contain" });
+          icon.onerror = () => { icon.style.display = "none"; };
+          const label = document.createElement("span");
+          label.textContent = pose.Name;
+          label.style.fontSize = "11px";
+          button.append(icon, label);
+          button.addEventListener("click", () => {
+            try {
+              if (typeof window.PoseSetActive === "function") window.PoseSetActive(character, pose.Name);
+              else if (typeof window.CharacterSetActivePose === "function") window.CharacterSetActivePose(character, pose.Name);
+              else throw new Error("Pose setter unavailable");
+              character.MustDraw = true;
+              if (typeof window.CharacterRefresh === "function") window.CharacterRefresh(character, false);
+              if (Array.isArray(window.PrivateCharacter) && window.PrivateCharacter.includes(character) &&
+                  typeof window.ServerPrivateCharacterSync === "function") {
+                window.ServerPrivateCharacterSync();
+              }
+            } catch (error) {
+              window.alert("Could not change this character's pose.");
+            }
+            closeHypnoticPoseMenu(true);
+          });
+          grid.appendChild(button);
+        }
+        section.append(title, grid);
+        panel.appendChild(section);
+      }
+      overlay.appendChild(panel);
+      overlay.addEventListener("click", event => {
+        if (event.target === overlay) closeHypnoticPoseMenu(true);
+      });
+      hypnoticPoseMenu = overlay;
+      hypnoticPoseMenuTarget = character;
+      document.body.appendChild(overlay);
+    };
+    const originalMindControlGlobals = new Map();
+    const installMindControlGlobal = (name, fn) => {
+      originalMindControlGlobals.set(name, {
+        hadOwn: Object.prototype.hasOwnProperty.call(window, name),
+        value: window[name]
+      });
+      window[name] = fn;
+    };
+    installMindControlGlobal("BCShitHypnoticCanGoToBed", () =>
+      canHypnoticNpcGoToBed(window.CurrentCharacter)
+    );
+    installMindControlGlobal("BCShitHypnoticCanComeToRoom", () =>
+      canHypnoticNpcComeToRoom(window.CurrentCharacter)
+    );
+    installMindControlGlobal("BCShitHypnoticChangeClothes", () => {
+      const character = window.CurrentCharacter;
+      if (!character || character.ID === 0 ||
+          typeof window.CharacterAppearanceLoadCharacter !== "function") return;
+      if (typeof window.DialogLeave === "function") window.DialogLeave();
+      window.PrivateCharacterNewClothes = character;
+      window.CharacterAppearanceLoadCharacter(character);
+    });
+    installMindControlGlobal("BCShitHypnoticChangePose", () =>
+      openHypnoticPoseMenu(window.CurrentCharacter)
+    );
+    installMindControlGlobal("BCShitHypnoticGoToBed", () => {
+      const character = window.CurrentCharacter;
+      if (!canHypnoticNpcGoToBed(character) || typeof window.PrivateEnterBed !== "function") return;
+      window.PrivateEnterBed();
+      character.PrivateBed = true;
+      if (typeof window.CharacterRefresh === "function") window.CharacterRefresh(character, false);
+      if (typeof window.ServerPrivateCharacterSync === "function") window.ServerPrivateCharacterSync();
+      if (typeof window.DialogLeave === "function") window.DialogLeave();
+    });
+    installMindControlGlobal("BCShitHypnoticComeToRoom", () => {
+      const character = window.CurrentCharacter;
+      if (!canHypnoticNpcComeToRoom(character)) return;
+      if (typeof window.__bcShitRequestRecruit !== "function") {
+        window.alert("The Private Room recruitment function is unavailable.");
+        return;
+      }
+      if (window.__bcShitRequestRecruit(character) && typeof window.DialogLeave === "function") {
+        window.DialogLeave();
+      }
+    });
     // R133 calls DialogIntro() with no arguments from CharacterSetCurrent;
     // the target is already available as window.CurrentCharacter.
     window.DialogIntro = function (...args) {
       const character = args[0] || window.CurrentCharacter;
-      if (character && hypnoticDialoguePending.has(character)) {
-        logHypnoticCharacterState(character, "dialog-intro-intercepted", {
-          args,
-          pendingIntro: true
+      if (character && hasHypnoticConfiguration(character)) {
+        hypnoticMindControlActive.add(character);
+      }
+      if (character && hypnoticMindControlActive.has(character)) {
+        installHypnoticMindControlDialog(character);
+        if (hypnoticDialoguePending.has(character)) {
+          logHypnoticCharacterState(character, "dialog-intro-intercepted", {
+            args,
+            pendingIntro: true
+          });
+          hypnoticDialoguePending.delete(character);
+          return getHypnoticIntro(character);
+        }
+        logHypnoticCharacterState(character, "dialog-intro-mind-control", {
+          pendingIntro: false,
+          args
         });
+        return getHypnoticWaitIntro(character);
+      }
+      if (character && hypnoticDialoguePending.has(character)) {
         hypnoticDialoguePending.delete(character);
         return getHypnoticIntro(character);
       }
@@ -1263,7 +1531,13 @@
     const hypnoticPollId = setInterval(scanHypnoticCharacters, 250);
 
     window.__bcShitHypnoticVisorDialogueInstalled = true;
+    window.__bcShitHypnoticMindControlInstalled = true;
     restores.push(() => {
+      closeHypnoticPoseMenu(false);
+      for (const [name, original] of originalMindControlGlobals) {
+        if (original.hadOwn) window[name] = original.value;
+        else delete window[name];
+      }
       document.removeEventListener("click", hypnoticAppearanceClick, true);
       clearInterval(hypnoticPollId);
       window.DialogIntro = originalHypnoticDialogIntro;
@@ -1287,6 +1561,7 @@
         window[hookName] = original;
       }
       delete window.__bcShitHypnoticVisorDialogueInstalled;
+      delete window.__bcShitHypnoticMindControlInstalled;
     });
   }
 
@@ -1773,14 +2048,14 @@
       };
     }
     const requestRecruit = npc => {
-      if (!npc || pendingRecruit) return;
+      if (!npc || pendingRecruit) return false;
       if (typeof window.ServerAppearanceBundle !== "function" ||
           typeof window.ServerAccountUpdate?.QueueData !== "function") {
         window.alert("Private Room saving functions are not available.");
         return;
       }
       if (!window.confirm("Bring " + npc.Name + " to your Private Room?\\n\\n" +
-          "Recruitment will complete when you enter your Private Room.")) return;
+          "Recruitment will complete when you enter your Private Room.")) return false;
       try {
         const record = makeRecord(npc);
         const now = Number(window.CurrentTime) || Date.now();
@@ -1791,13 +2066,15 @@
         recruitButton.style.display = "none";
         // No server writes, PrivateCharacter changes, or NPC initialization
         // while the originating dialogue is still active.
+        return true;
       } catch (error) {
         void 0;
         window.alert("Could not prepare NPC recruitment.");
+        return false;
       }
     };
     const requestNpcDress = npc => {
-      if (!npc || npc.ID === 0 || !Array.isArray(npc.Appearance)) return;
+      if (!npc || npc.ID === 0 || !Array.isArray(npc.Appearance)) return false;
       if (typeof window.CharacterAppearanceLoadCharacter !== "function") {
         window.alert("The game's NPC clothing editor is unavailable.");
         return;
@@ -1820,12 +2097,18 @@
         // Reuse the same target flag and appearance editor as the Private Room Dress button.
         window.PrivateCharacterNewClothes = npc;
         window.CharacterAppearanceLoadCharacter(npc);
+        return true;
       } catch (error) {
         window.PrivateCharacterNewClothes = previousTarget;
         void 0;
         window.alert("Could not open the NPC clothing editor.");
+        return false;
       }
     };
+    const previousRecruitRequest = window.__bcShitRequestRecruit;
+    const previousNpcDressRequest = window.__bcShitRequestNpcDress;
+    window.__bcShitRequestRecruit = requestRecruit;
+    window.__bcShitRequestNpcDress = requestNpcDress;
     const onRoomNpcActionCanvasClick = event => {
       if (window.CurrentModule !== "Room" || window.CurrentScreen === "Private" ||
           window.CurrentScreen === "Appearance") return;
@@ -1865,6 +2148,10 @@
       document.removeEventListener("click", onRoomNpcActionCanvasClick, true);
       if (typeof originalDrawCharacterForRecruit === "function") window.DrawCharacter = originalDrawCharacterForRecruit;
       if (typeof originalPrivateLoadForRecruit === "function") window.PrivateLoad = originalPrivateLoadForRecruit;
+      if (previousRecruitRequest === undefined) delete window.__bcShitRequestRecruit;
+      else window.__bcShitRequestRecruit = previousRecruitRequest;
+      if (previousNpcDressRequest === undefined) delete window.__bcShitRequestNpcDress;
+      else window.__bcShitRequestNpcDress = previousNpcDressRequest;
       delete window.__bcShitNpcDressButtonInstalled;
       delete window.__restoreBCShitNpcDressButton;
       void 0;
