@@ -3127,7 +3127,11 @@
           .replace(/\b(Her|her)\b/g, match => match === "Her" ? "Him" : "him")
           .replace(/\b(girl|Girl|GIRL)\b/g, match => match === "Girl" ? "Boy" : match === "GIRL" ? "BOY" : "boy")
           .replace(/\b(woman|Woman|WOMAN)\b/g, match => match === "Woman" ? "Man" : match === "WOMAN" ? "MAN" : "man")
-          .replace(/\b(lady|Lady|LADY)\b/g, match => match === "Lady" ? "Gentleman" : match === "LADY" ? "GENTLEMAN" : "gentleman");
+          .replace(/\b(lady|Lady|LADY)\b/g, match => match === "Lady" ? "Gentleman" : match === "LADY" ? "GENTLEMAN" : "gentleman")
+          // Legacy lines sometimes use an object/possessive form as the subject,
+          // e.g. "Him looks down". Correct it only before a recognizable predicate.
+          .replace(/\b(Him|him|His|his)(?=\s+(?:am|is|are|was|were|has|have|had|does|do|did|can|could|will|would|should|must|might|may|looks?|looked|looking|seems?|appears?|stands?|stood|sits?|sat|walks?|walked|turns?|turned|smiles?|smiled|frowns?|frowned|glances?|glanced|stares?|stared|feels?|felt|tries|tried|starts?|started|begins?|began|keeps?|kept|remains?|remained|leans?|leaned|nods?|nodded|shakes?|shook|gasps?|gasped|sighs?|sighed|laughs?|laughed|cries|cried|struggles?|struggled|allows?|allowed)\b)/g,
+            match => match === "Him" || match === "His" ? "He" : "he");
       }
       if (playerMale) {
         result = result
