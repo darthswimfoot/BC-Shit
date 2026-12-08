@@ -1627,6 +1627,9 @@
       window.CharacterAppearanceExit = function (character, ...args) {
         const target = character || window.CharacterAppearanceSelection || window.CurrentCharacter;
         const result = originalHypnoticAppearanceExit.apply(this, [character, ...args]);
+        if (target && window.__bcShitNpcClothingOnlyCharacter === target) {
+          delete window.__bcShitNpcClothingOnlyCharacter;
+        }
         if (target && hypnoticDialogueDeferred.has(target)) {
           hypnoticDialogueDeferred.delete(target);
           hypnoticConditionState.set(target, hasHypnoticConfiguration(target));
@@ -1800,7 +1803,8 @@
         target.ID !== 0 &&
         character === target &&
         assetGroup &&
-        assetGroup.Category === "Appearance"
+        assetGroup.Category === "Appearance" &&
+        window.__bcShitNpcClothingOnlyCharacter !== target
       ) return true;
       return originalWardrobeGroupAccessible.call(this, character, assetGroup, options);
     };
@@ -2248,10 +2252,19 @@
         }
         // Reuse the same target flag and appearance editor as the Private Room Dress button.
         window.PrivateCharacterNewClothes = npc;
+        // Keep body-part groups locked for this editor session. The temporary
+        // flag below only covers initialization; WardrobeGroupAccessible is
+        // called later as the user switches tabs.
+        const previousClothingOnlyCharacter = window.__bcShitNpcClothingOnlyCharacter;
+        window.__bcShitNpcClothingOnlyCharacter = npc;
         const previousClothingOnly = window.__bcShitNpcClothingOnly;
         window.__bcShitNpcClothingOnly = true;
         try {
           window.CharacterAppearanceLoadCharacter(npc);
+        } catch (error) {
+          if (previousClothingOnlyCharacter === undefined) delete window.__bcShitNpcClothingOnlyCharacter;
+          else window.__bcShitNpcClothingOnlyCharacter = previousClothingOnlyCharacter;
+          throw error;
         } finally {
           if (previousClothingOnly === undefined) delete window.__bcShitNpcClothingOnly;
           else window.__bcShitNpcClothingOnly = previousClothingOnly;
