@@ -740,6 +740,16 @@
       !window.__bcShitHypnoticVisorDialogueInstalled) {
     const originalHypnoticDialogIntro = window.DialogIntro;
     const originalHypnoticCharacterSetCurrent = window.CharacterSetCurrent;
+    const hypnoticCharacterSetCurrentWithReleaseMessage = function (character, ...args) {
+      const result = originalHypnoticCharacterSetCurrent.apply(this, [character, ...args]);
+      const releaseMessage = character && hypnoticReleaseMessages.get(character);
+      if (releaseMessage) {
+        character.CurrentDialog = releaseMessage;
+        hypnoticReleaseMessages.delete(character);
+      }
+      return result;
+    };
+    window.CharacterSetCurrent = hypnoticCharacterSetCurrentWithReleaseMessage;
     const originalHypnoticCharacterRefreshDialog =
       typeof window.CharacterRefreshDialog === "function"
         ? window.CharacterRefreshDialog
@@ -751,6 +761,8 @@
     const hypnoticConditionState = new WeakMap();
     const hypnoticDialogueCheckQueued = new WeakSet();
     const hypnoticDialogueDeferred = new WeakSet();
+
+    const hypnoticReleaseMessages = new WeakMap();
 
     const normalizeHypnoticValue = value =>
       String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -1289,6 +1301,22 @@
         }
       }
     };
+    const getHypnoticPossessivePronoun = character => {
+      const pronounItem = character?.Appearance?.find(item =>
+        item?.Asset?.Group?.Name === "Pronouns" || item?.Asset?.Group === "Pronouns"
+      );
+      const pronounAsset = String(pronounItem?.Asset?.Name ?? "");
+      const subjectSetting = String(
+        character?.Pronouns?.Subject ?? character?.PronounSubject ??
+        character?.Pronouns?.subject ?? ""
+      ).trim();
+      if (/^they/i.test(pronounAsset) || /^they$/i.test(subjectSetting)) return "their";
+      if (/^(He|Male)/i.test(pronounAsset) || /^he$/i.test(subjectSetting) ||
+          (!pronounAsset && !subjectSetting &&
+           (character?.AssetFamily === "Male3DCG" ||
+            character?.Gender === "Male" || character?.Gender === "M"))) return "his";
+      return "her";
+    };
     const deactivateHypnoticMindControl = character => {
       if (!character) return;
       hypnoticMindControlActive.delete(character);
@@ -1309,6 +1337,12 @@
       }
       if (window.CurrentCharacter === character && originalHypnoticCharacterRefreshDialog) {
         originalHypnoticCharacterRefreshDialog.call(window, character);
+      }
+      const releaseMessage = `(The hypnosis is gone, and the NPC returns to ${getHypnoticPossessivePronoun(character)} previous state.)`;
+      if (window.CurrentCharacter === character) {
+        character.CurrentDialog = releaseMessage;
+      } else {
+        hypnoticReleaseMessages.set(character, releaseMessage);
       }
     };
     const getHypnoticWaitIntro = character => {
@@ -1732,7 +1766,9 @@
       document.removeEventListener("click", hypnoticAppearanceClick, true);
       clearInterval(hypnoticPollId);
       window.DialogIntro = originalHypnoticDialogIntro;
-      window.CharacterSetCurrent = originalHypnoticCharacterSetCurrent;
+      if (window.CharacterSetCurrent === hypnoticCharacterSetCurrentWithReleaseMessage) {
+        window.CharacterSetCurrent = originalHypnoticCharacterSetCurrent;
+      }
       if (originalHypnoticDialogChangeMode) {
         window.DialogChangeMode = originalHypnoticDialogChangeMode;
       }
