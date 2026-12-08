@@ -1046,6 +1046,64 @@
       hypnoticConditionState.set(character, hasHypnoticConfiguration(character));
     }
 
+    // Pick one hypnosis reaction from the NPC's three strongest personality axes.
+    // Trait values are signed: positive favors the first trait, negative the opposite.
+    // Ties are resolved Dominant/Submissive > Frigid/Horny > Peaceful/Violent.
+    const getHypnoticIntro = character => {
+      if (typeof window.NPCTraitGet !== "function") return "Something.";
+
+      const getTrait = name => {
+        const value = Number(window.NPCTraitGet(character, name));
+        return Number.isFinite(value) ? value : 0;
+      };
+      const axes = [
+        { value: getTrait("Dominant"), priority: 3, positive: "Dominant", negative: "Submissive" },
+        { value: getTrait("Frigid"), priority: 2, positive: "Frigid", negative: "Horny" },
+        { value: getTrait("Peaceful"), priority: 1, positive: "Peaceful", negative: "Violent" }
+      ];
+      const strongest = axes.reduce((best, axis) => {
+        if (!best || Math.abs(axis.value) > Math.abs(best.value) ||
+            (Math.abs(axis.value) === Math.abs(best.value) && axis.priority > best.priority)) {
+          return axis;
+        }
+        return best;
+      }, null);
+      // A zero-valued tie has no signed preference, so use the positive side
+      // of the highest-priority axis as the deterministic default.
+      const winningTrait = strongest.value < 0 ? strongest.negative : strongest.positive;
+
+      const pronounItem = character?.Appearance?.find(item =>
+        item?.Asset?.Group?.Name === "Pronouns" || item?.Asset?.Group === "Pronouns"
+      );
+      const pronounAsset = String(pronounItem?.Asset?.Name ?? "");
+      const subjectSetting = String(
+        character?.Pronouns?.Subject ?? character?.PronounSubject ??
+        character?.Pronouns?.subject ?? ""
+      ).trim();
+      const isThey = /^they/i.test(pronounAsset) || /^they$/i.test(subjectSetting);
+      const isHe = !isThey && (
+        /^(He|Male)/i.test(pronounAsset) || /^he$/i.test(subjectSetting) ||
+        (!pronounAsset && !subjectSetting &&
+          (character?.AssetFamily === "Male3DCG" ||
+           character?.Gender === "Male" || character?.Gender === "M"))
+      );
+      const pronouns = isThey
+        ? { subject: "They", lower: "they", possessive: "their" }
+        : isHe
+          ? { subject: "He", lower: "he", possessive: "his" }
+          : { subject: "She", lower: "she", possessive: "her" };
+
+      const reactions = {
+        Dominant: `${pronouns.subject} tries to resist, but quickly falls under the hypnosis's control anyway.`,
+        Submissive: `${pronouns.subject} eagerly submits, readily falling under the hypnosis's control.`,
+        Frigid: `Please, don't... (Despite ${pronouns.possessive} attempts to resist, ${pronouns.lower} quickly falls under the hypnosis's control.)`,
+        Horny: `Oh god, yes... (Doesn't even resist as ${pronouns.lower} falls under the hypnosis's control.)`,
+        Violent: `${pronouns.subject} thrashes against the hypnosis, but quickly falls under its control anyway.`,
+        Peaceful: `${pronouns.subject} quietly and peacefully submits to the hypnosis's control.`
+      };
+      return reactions[winningTrait] || reactions.Dominant;
+    };
+
     // R133 calls DialogIntro() with no arguments from CharacterSetCurrent;
     // the target is already available as window.CurrentCharacter.
     window.DialogIntro = function (...args) {
@@ -1056,7 +1114,7 @@
           pendingIntro: true
         });
         hypnoticDialoguePending.delete(character);
-        return "Something.";
+        return getHypnoticIntro(character);
       }
       if (character) {
         logHypnoticCharacterState(character, "dialog-intro-normal", {
