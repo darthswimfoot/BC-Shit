@@ -2013,7 +2013,8 @@
     recruitButton.appendChild(document.createTextNode("Private Room"));
     document.body.appendChild(recruitButton);
     const roomNpcButtons = new Map();
-    const recruitedOriginEventName = "BCShitRecruitedFrom";
+    // Keep recruited originals hidden only for this session. The set is
+    // intentionally not rebuilt from saved Private Room data on relog.
     const recruitedNpcOriginAccountNames = new Set();
     const registerRecruitedNpcOrigin = accountName => {
       const id = String(accountName || "").trim();
@@ -2021,26 +2022,8 @@
     };
     const isRecruitedNpcOrigin = character => {
       const accountName = String(character?.AccountName || "").trim();
-      if (!accountName) return false;
-      if (recruitedNpcOriginAccountNames.has(accountName)) return true;
-      // The origin marker is stored in the recruited Private Room character's
-      // event list, so the exclusion survives a reload and applies in every room.
-      for (const member of (Array.isArray(window.PrivateCharacter) ? window.PrivateCharacter : [])) {
-        const marker = member?.Event?.find(event => event?.Name === recruitedOriginEventName);
-        if (marker && String(marker.Value || "").trim() === accountName) {
-          registerRecruitedNpcOrigin(accountName);
-          return true;
-        }
-      }
-      return false;
+      return !!accountName && recruitedNpcOriginAccountNames.has(accountName);
     };
-    // Rebuild the exclusion set from saved Private Room characters at startup.
-    if (Array.isArray(window.PrivateCharacter)) {
-      for (const member of window.PrivateCharacter) {
-        const marker = member?.Event?.find(event => event?.Name === recruitedOriginEventName);
-        if (marker) registerRecruitedNpcOrigin(marker.Value);
-      }
-    }
     const originalDrawCharacterForRecruit = window.DrawCharacter;
     if (typeof originalDrawCharacterForRecruit === "function") {
       window.DrawCharacter = function (character, x, y, zoom, ...rest) {
@@ -2130,12 +2113,6 @@
           }
           added.Love = pending.record.Love;
           if (pending.record.Title) added.Title = pending.record.Title;
-          if (pending.sourceAccountName) {
-            if (!Array.isArray(added.Event)) added.Event = [];
-            const originMarker = added.Event.find(event => event?.Name === recruitedOriginEventName);
-            if (originMarker) originMarker.Value = pending.sourceAccountName;
-            else added.Event.push({ Name: recruitedOriginEventName, Value: pending.sourceAccountName });
-          }
           if (typeof window.ServerPrivateCharacterSync === "function") window.ServerPrivateCharacterSync();
         } catch (error) {
           void 0;
@@ -2164,9 +2141,6 @@
         const entry = record.Event.find(e => e.Name === "PrivateRoomEntry");
         if (entry) entry.Value = now;
         else record.Event.push({ Name: "PrivateRoomEntry", Value: now });
-        const originMarker = record.Event.find(event => event?.Name === recruitedOriginEventName);
-        if (originMarker) originMarker.Value = sourceAccountName;
-        else record.Event.push({ Name: recruitedOriginEventName, Value: sourceAccountName });
         registerRecruitedNpcOrigin(sourceAccountName);
         pendingRecruit = { source: npc, record, sourceAccountName };
         recruitButton.style.display = "none";
