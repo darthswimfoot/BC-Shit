@@ -847,8 +847,13 @@
         // the live R133 extended-item definition.
         if (headOrEyes && (assetName.includes("cybertech") || assetName.includes("gasmask")) &&
             hasHypnoticOption(item, ["Hypnosis Program", "HypnosisProgram"])) return true;
-        // R133 DroneMask modular Eyes option: e2 is "Spirals".
-        if (headOrEyes && assetName === "dronemask" && Number(typeRecord.e) === 2) return true;
+        // Smooth Latex Mask (DroneMask) activates hypnosis when its Eyes
+        // module is set to "Open with Spirals". Crafted variants can expose
+        // the selected module through TypeRecord, Type, or the resolved option
+        // label, so use the shared option resolver as well as the known e2 index.
+        if (assetName === "dronemask" &&
+            (Number(typeRecord.e) === 2 ||
+             hasHypnoticOption(item, ["Open with Spirals", "Spirals"]))) return true;
         // R133 InteractiveVRHeadset modular Background option: b5 is HypnoticSpiral.
         if (assetName === "interactivevrheadset" && Number(typeRecord.b) === 5) return true;
         // R133 TechnoHelmet1 modular Visor option: v5 is Hypnotic Visor.
