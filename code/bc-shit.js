@@ -3833,6 +3833,10 @@
     Name: itemName,
     Description: description,
     DescriptionPlural: description,
+    // Each inventory item needs its own global InventoryID.
+    InventoryID: 1452,
+    Value: 0,
+    Random: false,
     Priority: 99,
     LayerPriority: 99,
     DefaultColor: Array.isArray(template.DefaultColor)
