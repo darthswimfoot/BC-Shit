@@ -3782,7 +3782,7 @@
   "use strict";
   const itemName = "ChipCollar";
   const description = "Chip Collar";
-  const textureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@7fd9969e857e976f76fc091c5df299b060a2c1cf/sprites/Chip.png";
+  const textureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@864ef6a50828b206db5d2da826e9a26ad5b9d459/sprites/Untitled%2012-09-2026%2009-29-40.png";
   const overlayTextureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@92743ffc65f39cdabc8e301d70cef223c5ffd6cd/sprites/Chip2.png";
   if (window.__bcShitChipCollarInstalled) return;
 
@@ -3845,9 +3845,8 @@
     Random: false,
     Priority: 99,
     LayerPriority: 99,
-    DefaultColor: Array.isArray(template.DefaultColor)
-      ? template.DefaultColor.slice()
-      : (template.DefaultColor || "#FFFFFF"),
+    // Main uses the requested charcoal default; keep the overlay neutral white.
+    DefaultColor: ["#4D4D4D", "#FFFFFF"],
     Layer: [collarLayer, overlayLayer]
   };
 
