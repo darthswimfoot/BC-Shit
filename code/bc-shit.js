@@ -3980,6 +3980,24 @@
   registeredAsset.LayerPriority = 99;
   registeredAsset.DefaultColor = assetData.DefaultColor;
 
+  // Bondage Club builds inventory thumbnails through AssetGetInventoryPath(asset).
+  // Override that specific path for ChipCollar instead of guessing at cache URL patterns.
+  if (typeof window.AssetGetInventoryPath === "function" &&
+      !window.__bcShitChipCollarInventoryPathHook) {
+    const originalInventoryPath = window.AssetGetInventoryPath;
+    window.AssetGetInventoryPath = function (asset, ...args) {
+      if (asset && asset.Name === itemName &&
+          (asset.Group?.Name === "ItemNeck" || asset.Group === "ItemNeck")) {
+        return iconTextureUrl;
+      }
+      return originalInventoryPath.call(this, asset, ...args);
+    };
+    window.__bcShitChipCollarInventoryPathHook = true;
+    console.info("[BC-Shit Chip Collar] Installed dedicated ChipIcon inventory thumbnail path.");
+  } else if (typeof window.AssetGetInventoryPath !== "function") {
+    console.warn("[BC-Shit Chip Collar] AssetGetInventoryPath was unavailable; ChipIcon could not be assigned.");
+  }
+
   const textValues = {
     [itemName]: description,
     ["ItemNeck" + itemName]: description,
