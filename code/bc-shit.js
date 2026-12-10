@@ -3875,6 +3875,55 @@
     return mapped;
   };
 
+  // R133's drawing callbacks ultimately assign the requested URL to an HTMLImageElement.src.
+  // Rewriting cache keys alone is insufficient: the image loader still assigns the original
+  // game URL to Image.src. Intercept that final, renderer-independent load point instead.
+  if (!window.__bcShitChipCollarImageSrcHook) {
+    const imagePrototype = window.HTMLImageElement?.prototype;
+    const srcDescriptor = imagePrototype && Object.getOwnPropertyDescriptor(imagePrototype, "src");
+    if (srcDescriptor?.get && srcDescriptor?.set && srcDescriptor.configurable) {
+      Object.defineProperty(imagePrototype, "src", {
+        configurable: srcDescriptor.configurable,
+        enumerable: srcDescriptor.enumerable,
+        get: srcDescriptor.get,
+        set(value) {
+          const mappedUrl = mapTexture(value);
+          if (mappedUrl !== value) {
+            // Cross-origin PNGs must opt in to CORS before the request starts,
+            // otherwise the game cannot draw them onto its character canvas.
+            this.crossOrigin = "anonymous";
+            console.info("[BC-Shit Chip Collar] Image request redirected", {
+              requested: value,
+              mapped: mappedUrl
+            });
+          }
+          return srcDescriptor.set.call(this, mappedUrl);
+        }
+      });
+      window.__bcShitChipCollarImageSrcHook = true;
+    } else {
+      console.error("[BC-Shit Chip Collar] Could not install the image source hook; HTMLImageElement.src was not configurable.");
+      return;
+    }
+  }
+
+  // Load each uploaded sprite through the same browser image path the renderer uses.
+  // This also verifies that the CDN files decode before the asset becomes selectable.
+  const preloadChipImage = url => new Promise((resolve, reject) => {
+    const image = new window.Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("Image failed to load: " + url));
+    image.src = url;
+  });
+  try {
+    await Promise.all([textureUrl, overlayTextureUrl, iconTextureUrl].map(preloadChipImage));
+    console.info("[BC-Shit Chip Collar] Main, overlay, and inventory sprites decoded successfully.");
+  } catch (error) {
+    console.error("[BC-Shit Chip Collar] A custom sprite could not be loaded; collar registration stopped.", error);
+    return;
+  }
+
   // Resolve the same R133 image caches used by the working Togruta texture loader.
   const getChipCollarGameCache = name => {
     if (name === "DrawImageCache") {
