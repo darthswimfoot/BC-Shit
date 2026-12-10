@@ -3828,6 +3828,41 @@
       return mainTextureUrl;
     };
 
+    // R134's inventory previews use DrawGetImage -> DrawImageCache.get.
+    // Intercept this boundary as well as the older DrawImageResize entry point.
+    // Keep the wrapper idempotent because this mod can be re-evaluated.
+    if (typeof window.DrawGetImage === "function" && !window.DrawGetImage.__bcShitChipCollarHook) {
+      const originalDrawGetImage = window.DrawGetImage;
+      window.DrawGetImage = function (url, ...args) {
+        const mappedUrl = mapChipImage(url);
+        if (mappedUrl !== url && !window.__bcShitChipCollarPreviewLogged) {
+          window.__bcShitChipCollarPreviewLogged = true;
+          console.info("[BC-Shit Chip Collar] redirected preview request", { from: url, to: mappedUrl });
+        }
+        return originalDrawGetImage.call(this, mappedUrl, ...args);
+      };
+      Object.defineProperty(window.DrawGetImage, "__bcShitChipCollarHook", { value: true });
+    }
+
+    // Also hook the live cache instance directly. This covers callers that
+    // bypass DrawGetImage but still request pixels through DrawImageCache.
+    let drawImageCache;
+    try { if (typeof DrawImageCache !== "undefined") drawImageCache = DrawImageCache; } catch {}
+    drawImageCache ||= window.DrawImageCache;
+    if (drawImageCache && typeof drawImageCache.get === "function" &&
+        !drawImageCache.__bcShitChipCollarGetHook) {
+      const originalDrawCacheGet = drawImageCache.get;
+      drawImageCache.get = function (url, ...args) {
+        const mappedUrl = mapChipImage(url);
+        if (mappedUrl !== url && !window.__bcShitChipCollarPreviewLogged) {
+          window.__bcShitChipCollarPreviewLogged = true;
+          console.info("[BC-Shit Chip Collar] redirected cache request", { from: url, to: mappedUrl });
+        }
+        return originalDrawCacheGet.call(this, mappedUrl, ...args);
+      };
+      Object.defineProperty(drawImageCache, "__bcShitChipCollarGetHook", { value: true });
+    }
+
     // Preview images are drawn directly through DrawImageResize rather than
     // the character ImageCache. Redirect the preview path at the drawing API,
     // before the browser image loader receives the URL.
