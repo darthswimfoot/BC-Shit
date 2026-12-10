@@ -3858,36 +3858,84 @@
   };
 
   const mapTexture = url => {
-    if (typeof url !== "string" || !url.toLowerCase().includes(itemName.toLowerCase())) return url;
-    // Route the upper Overlay layer to Chip2.png; Main remains Chip.png.
-    const lowerUrl = url.toLowerCase();
-    // The game's inventory thumbnail is loaded from Screens/Inventory/...;
-    // use the dedicated icon sprite there, without changing worn textures.
-    if (lowerUrl.includes("/screens/inventory/") || lowerUrl.includes("/inventory/")) {
+    if (typeof url !== "string") return url;
+    const path = url.split("?")[0];
+    const lowerPath = path.toLowerCase();
+    if (!lowerPath.includes(itemName.toLowerCase())) return url;
+    if (lowerPath.includes("/screens/inventory/") || lowerPath.includes("/inventory/")) {
       return iconTextureUrl;
     }
-    const isOverlay = /(?:^|[_/.-])overlay(?:[_/.?-]|$)/i.test(url);
+    const isOverlay = lowerPath.includes("overlay");
     const mapped = isOverlay ? shiftedOverlayTextureUrl : shiftedMainTextureUrl;
-    console.debug("[BC-Shit Chip Collar] Routed texture", { requested: url, layer: isOverlay ? "Overlay" : "Main", mapped });
+    console.debug("[BC-Shit Chip Collar] Routed texture", {
+      requested: url,
+      layer: isOverlay ? "Overlay" : "Main",
+      mapped
+    });
     return mapped;
   };
 
-  // Redirect all R133 texture paths for this asset to the uploaded sprite.
-  const cacheRecords = [];
-  for (const cacheName of ["DrawImageCache", "GLDrawImageCache"]) {
-    let cache = window[cacheName];
-    try {
-      if (!cache && cacheName === "DrawImageCache" && typeof DrawImageCache !== "undefined") cache = DrawImageCache;
-      if (!cache && cacheName === "GLDrawImageCache" && typeof GLDrawImageCache !== "undefined") cache = GLDrawImageCache;
-    } catch {}
-    if (!cache || typeof cache.get !== "function") continue;
-    if (cache.__bcShitChipCollarHook) continue;
-    const originalGet = cache.get;
-    cache.get = function (url, ...args) {
-      return originalGet.call(this, mapTexture(url), ...args);
+  // Resolve the same R133 image caches used by the working Togruta texture loader.
+  const getChipCollarGameCache = name => {
+    if (name === "DrawImageCache") {
+      if (window.DrawImageCache) return window.DrawImageCache;
+      try { if (typeof DrawImageCache !== "undefined") return DrawImageCache; } catch {}
+    }
+    if (name === "GLDrawImageCache") {
+      if (window.GLDrawImageCache) return window.GLDrawImageCache;
+      try { if (typeof GLDrawImageCache !== "undefined") return GLDrawImageCache; } catch {}
+    }
+    return null;
+  };
+  const cacheWaitStarted = Date.now();
+  while (!getChipCollarGameCache("DrawImageCache") &&
+         !getChipCollarGameCache("GLDrawImageCache") &&
+         Date.now() - cacheWaitStarted < 12000) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+
+  const pendingChipTextureEntries = new WeakSet();
+  const redrawAfterChipTextureReady = entry => {
+    if (!entry || (typeof entry !== "object" && typeof entry !== "function") ||
+        pendingChipTextureEntries.has(entry)) return;
+    if (typeof entry.isLoaded === "function" && entry.isLoaded() && entry.data) return;
+    if (typeof entry.isDoneLoading !== "function") return;
+    pendingChipTextureEntries.add(entry);
+    const started = Date.now();
+    const check = () => {
+      if (typeof entry.isLoaded === "function" && entry.isLoaded() && entry.data) {
+        try {
+          if (window.Player) window.Player.MustDraw = true;
+          if (typeof window.CharacterLoadCanvasAll === "function") window.CharacterLoadCanvasAll();
+        } catch (error) {
+          console.warn("[BC-Shit Chip Collar] Could not refresh the character after texture load.", error);
+        }
+        return;
+      }
+      if (entry.isDoneLoading() || Date.now() - started >= 15000) return;
+      setTimeout(check, 50);
     };
-    Object.defineProperty(cache, "__bcShitChipCollarHook", { value: true });
-    cacheRecords.push({ cache, originalGet });
+    setTimeout(check, 50);
+  };
+
+  const cacheRecords = [];
+  if (!window.__bcShitChipCollarCacheGetHook) {
+    for (const cacheName of ["DrawImageCache", "GLDrawImageCache"]) {
+      const cache = getChipCollarGameCache(cacheName);
+      if (!cache || typeof cache.get !== "function") {
+        console.warn("[BC-Shit Chip Collar] R133 cache unavailable:", cacheName);
+        continue;
+      }
+      const originalGet = cache.get;
+      cache.get = function (url, ...args) {
+        const mappedUrl = mapTexture(url);
+        const entry = originalGet.call(this, mappedUrl, ...args);
+        if (mappedUrl !== url) redrawAfterChipTextureReady(entry);
+        return entry;
+      };
+      cacheRecords.push({ cache, originalGet, cacheName });
+    }
+    window.__bcShitChipCollarCacheGetHook = true;
   }
 
   let originalGlLoadImage = null;
@@ -3915,13 +3963,9 @@
     window.__bcShitChipCollarFetchHook = true;
   }
 
-  // Warm both textures in both native caches before making the new item selectable.
+  // Warm the actual R133 caches and confirm that each uploaded PNG is ready.
   for (const cacheName of ["DrawImageCache", "GLDrawImageCache"]) {
-    let cache = window[cacheName];
-    try {
-      if (!cache && cacheName === "DrawImageCache" && typeof DrawImageCache !== "undefined") cache = DrawImageCache;
-      if (!cache && cacheName === "GLDrawImageCache" && typeof GLDrawImageCache !== "undefined") cache = GLDrawImageCache;
-    } catch {}
+    const cache = getChipCollarGameCache(cacheName);
     if (!cache || typeof cache.get !== "function") continue;
     for (const spriteUrl of [shiftedMainTextureUrl, shiftedOverlayTextureUrl, iconTextureUrl]) {
       try {
@@ -3929,11 +3973,15 @@
         if (entry && typeof entry.isDoneLoading === "function") {
           const started = Date.now();
           while (!entry.isDoneLoading() && Date.now() - started < 15000) {
+            if (entry.state === "error" || entry.state === "failed" || entry.isFailing?.()) break;
             await new Promise(resolve => setTimeout(resolve, 50));
           }
           if (entry.state === "error" || entry.state === "failed" || entry.isFailing?.()) {
-            console.error("[BC-Shit Chip Collar] Sprite failed to load in " + cacheName + ": " + spriteUrl);
+            console.error("[BC-Shit Chip Collar] Sprite failed in " + cacheName + ":", spriteUrl, entry);
             return;
+          }
+          if (typeof entry.isLoaded === "function" && !entry.isLoaded()) {
+            console.warn("[BC-Shit Chip Collar] Sprite did not report loaded in " + cacheName + ":", spriteUrl, entry);
           }
         }
       } catch (error) {
