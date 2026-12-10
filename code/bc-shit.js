@@ -3797,15 +3797,16 @@
         const groupDef = window.AssetFemale3DCG?.find(group => group?.Group === "ItemNeck");
         const group = window.AssetGroupGet?.("Female3DCG", "ItemNeck");
         const template = window.AssetGet?.("Female3DCG", "ItemNeck", "LeatherCollar");
-        // R134 declares the cache constructor as the global lexical class
-        // CachedImage; it is not exposed as window.CachedImageClass.
-        let cachedImageClass;
-        try { if (typeof CachedImage === "function") cachedImageClass = CachedImage; } catch {}
+        // R134's image cache is a global lexical class, not a window property.
+        // Hook ImageCache.get so the game's cache is keyed by the CDN URL from
+        // the outset, before CachedImage starts any network request.
+        let imageCacheClass;
+        try { if (typeof ImageCache === "function") imageCacheClass = ImageCache; } catch {}
         if (groupDef && group && template?.Layer?.length &&
             typeof window.AssetAdd === "function" &&
             typeof window.InventoryItemCreate === "function" &&
-            typeof cachedImageClass?.prototype?._fetch === "function") {
-          return { groupDef, group, template, cachedImageClass };
+            typeof imageCacheClass?.prototype?.get === "function") {
+          return { groupDef, group, template, imageCacheClass };
         }
         await new Promise(resolve => setTimeout(resolve, 100));
       }
@@ -3826,27 +3827,16 @@
       return mainTextureUrl;
     };
 
-    // CachedImage._fetch is the actual R134 network-loading path. DrawGetImage
-    // is not involved in the cache's fetch, so redirect the URL only while the
-    // cache fetches it. Restore CachedImage.url immediately afterward so the
-    // cache and character-refresh logic retain the game's original asset path.
-    const cachedImagePrototype = game.cachedImageClass.prototype;
-    if (!cachedImagePrototype.__bcShitChipCollarFetchHook) {
-      const originalFetch = cachedImagePrototype._fetch;
-      cachedImagePrototype._fetch = async function (generation, errCause) {
-        const originalUrl = this.url;
-        const mappedUrl = mapChipImage(originalUrl);
-        if (mappedUrl === originalUrl) {
-          return originalFetch.call(this, generation, errCause);
-        }
-        this.url = mappedUrl;
-        try {
-          return await originalFetch.call(this, generation, errCause);
-        } finally {
-          this.url = originalUrl;
-        }
+    // Redirect at ImageCache.get, before R134 constructs CachedImage or
+    // performs a request. This also makes every later lookup use the same
+    // CDN cache key instead of repeatedly looking up the missing local path.
+    const imageCachePrototype = game.imageCacheClass.prototype;
+    if (!imageCachePrototype.__bcShitChipCollarGetHook) {
+      const originalGet = imageCachePrototype.get;
+      imageCachePrototype.get = function (url, ...args) {
+        return originalGet.call(this, mapChipImage(url), ...args);
       };
-      Object.defineProperty(cachedImagePrototype, "__bcShitChipCollarFetchHook", {
+      Object.defineProperty(imageCachePrototype, "__bcShitChipCollarGetHook", {
         value: true,
         configurable: false
       });
