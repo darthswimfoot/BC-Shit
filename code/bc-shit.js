@@ -3790,59 +3790,6 @@
   if (window.__bcShitChipCollarInstalled || window.__bcShitChipCollarInstalling) return;
   window.__bcShitChipCollarInstalling = true;
 
-  // Redirect at the browser request boundary as well as the image cache.
-  // This hook is installed immediately, before waiting for game APIs or
-  // registering the asset, so even an eagerly requested Preview/ChipCollar.png
-  // cannot escape to the game's nonexistent local asset path.
-  const routeChipCollarUrl = value => {
-    if (typeof value !== "string") return value;
-    let pathname;
-    try { pathname = new URL(value, location.href).pathname.toLowerCase(); }
-    catch { pathname = value.split("?")[0].toLowerCase(); }
-    if (!pathname.includes("/itemneck/") || !pathname.includes("chipcollar")) return value;
-    if (pathname.includes("/preview/")) return previewTextureUrl;
-    if (pathname.includes("overlay")) return overlayTextureUrl;
-    return mainTextureUrl;
-  };
-
-  if (!window.__bcShitChipCollarFetchBoundaryHook && typeof window.fetch === "function") {
-    const originalFetch = window.fetch;
-    window.fetch = function (input, init) {
-      const inputUrl = typeof input === "string" ? input : input?.url;
-      const mappedUrl = routeChipCollarUrl(inputUrl);
-      if (mappedUrl === inputUrl) return originalFetch.call(this, input, init);
-      const mappedInput = typeof input === "string" ? mappedUrl : new Request(mappedUrl, input);
-      return originalFetch.call(this, mappedInput, init);
-    };
-    window.__bcShitChipCollarFetchBoundaryHook = true;
-  }
-
-  if (!window.__bcShitChipCollarXhrBoundaryHook && window.XMLHttpRequest?.prototype) {
-    const originalOpen = window.XMLHttpRequest.prototype.open;
-    window.XMLHttpRequest.prototype.open = function (method, url, ...args) {
-      return originalOpen.call(this, method, routeChipCollarUrl(url), ...args);
-    };
-    window.__bcShitChipCollarXhrBoundaryHook = true;
-  }
-
-  if (!window.__bcShitChipCollarImageBoundaryHook && window.HTMLImageElement?.prototype) {
-    const imagePrototype = window.HTMLImageElement.prototype;
-    const srcDescriptor = Object.getOwnPropertyDescriptor(imagePrototype, "src");
-    if (srcDescriptor?.get && srcDescriptor?.set && srcDescriptor.configurable) {
-      Object.defineProperty(imagePrototype, "src", {
-        configurable: srcDescriptor.configurable,
-        enumerable: srcDescriptor.enumerable,
-        get: srcDescriptor.get,
-        set(value) {
-          const mappedUrl = routeChipCollarUrl(value);
-          if (mappedUrl !== value) this.crossOrigin = "anonymous";
-          return srcDescriptor.set.call(this, mappedUrl);
-        }
-      });
-      window.__bcShitChipCollarImageBoundaryHook = true;
-    }
-  }
-
   try {
     const waitForGame = async () => {
       const started = Date.now();
@@ -3948,6 +3895,10 @@
         Value: 0,
         Random: false,
         DefaultColor: ["#4D4D4D", "#FF0000"],
+        // AssetGetPreviewPath uses DynamicPreviewImage when supplied; this
+        // prevents the game from constructing the nonexistent local
+        // ItemNeck/Preview/ChipCollar.png path in the first place.
+        DynamicPreviewImage: () => previewTextureUrl,
         Layer: collarLayers
       };
       // The collar is free and added locally; never inherit LeatherCollar's
