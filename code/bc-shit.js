@@ -3776,3 +3776,233 @@
   console.log("[BC-Shit] Addon loaded successfully.");
   alert("Addon Loaded.");
 })();
+
+// Register Chip Collar using the three committed sprites.
+(async () => {
+  "use strict";
+  const itemName = "ChipCollar";
+  const description = "Chip Collar";
+  const spriteRoot = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@f7dbdeb92a6935848221dd4e48d1bdf832537546/sprites/";
+  const mainTextureUrl = spriteRoot + "Chip.png";
+  const overlayTextureUrl = spriteRoot + "Chip2.png";
+  const previewTextureUrl = spriteRoot + "ChipIcon.png";
+
+  if (window.__bcShitChipCollarInstalled || window.__bcShitChipCollarInstalling) return;
+  window.__bcShitChipCollarInstalling = true;
+
+  try {
+    const waitForGame = async () => {
+      const started = Date.now();
+      while (Date.now() - started < 30000) {
+        const groupDef = window.AssetFemale3DCG?.find(group => group?.Group === "ItemNeck");
+        const group = window.AssetGroupGet?.("Female3DCG", "ItemNeck");
+        const template = window.AssetGet?.("Female3DCG", "ItemNeck", "LeatherCollar");
+        if (groupDef && group && template?.Layer?.length &&
+            typeof window.AssetAdd === "function" &&
+            typeof window.InventoryAdd === "function" &&
+            typeof window.DrawGetImage === "function") {
+          return { groupDef, group, template };
+        }
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      return null;
+    };
+
+    const game = await waitForGame();
+    if (!game) {
+      console.error("[BC-Shit Chip Collar] Game APIs or the native LeatherCollar template were unavailable; nothing was registered.");
+      return;
+    }
+
+    const mapChipImage = url => {
+      if (typeof url !== "string") return url;
+      const path = url.split("?")[0].toLowerCase();
+      if (!path.includes(itemName.toLowerCase())) return url;
+      if (path.includes("/preview/")) return previewTextureUrl;
+      if (path.includes("overlay")) return overlayTextureUrl;
+      return mainTextureUrl;
+    };
+
+    // Route the game's actual image-cache input, before it creates a request
+    // for the nonexistent native ChipCollar PNG paths.
+    if (!window.__bcShitChipCollarDrawGetImageHook) {
+      const originalDrawGetImage = window.DrawGetImage;
+      window.DrawGetImage = function (source, ...args) {
+        const mappedSource = mapChipImage(source);
+        if (mappedSource !== source) {
+          console.info("[BC-Shit Chip Collar] Redirected image request", {
+            requested: source,
+            mapped: mappedSource
+          });
+        }
+        return originalDrawGetImage.call(this, mappedSource, ...args);
+      };
+      window.__bcShitChipCollarDrawGetImageHook = true;
+    }
+
+    // jsDelivr permits cross-origin image loading; set CORS before assigning
+    // the CDN URL so the game can safely draw the PNGs onto its canvas.
+    if (!window.__bcShitChipCollarImageCorsHook) {
+      const imagePrototype = window.HTMLImageElement?.prototype;
+      const srcDescriptor = imagePrototype && Object.getOwnPropertyDescriptor(imagePrototype, "src");
+      if (!srcDescriptor?.get || !srcDescriptor?.set || !srcDescriptor.configurable) {
+        throw new Error("Could not install the image CORS hook.");
+      }
+      Object.defineProperty(imagePrototype, "src", {
+        configurable: srcDescriptor.configurable,
+        enumerable: srcDescriptor.enumerable,
+        get: srcDescriptor.get,
+        set(value) {
+          if (typeof value === "string" &&
+              value.startsWith("https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@")) {
+            this.crossOrigin = "anonymous";
+          }
+          return srcDescriptor.set.call(this, value);
+        }
+      });
+      window.__bcShitChipCollarImageCorsHook = true;
+    }
+
+    // Verify that all three exact, commit-pinned files load before adding the
+    // asset to the game's selectable collar list.
+    const preloadImage = url => new Promise((resolve, reject) => {
+      const image = new Image();
+      image.crossOrigin = "anonymous";
+      let settled = false;
+      const finish = (callback, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        callback(value);
+      };
+      const timeout = setTimeout(() => finish(reject, new Error("Timed out loading " + url)), 15000);
+      image.onload = () => {
+        if (image.naturalWidth > 0 && image.naturalHeight > 0) finish(resolve, image);
+        else finish(reject, new Error("Image decoded with empty dimensions: " + url));
+      };
+      image.onerror = () => finish(reject, new Error("Image failed to load: " + url));
+      image.src = url;
+    });
+
+    await Promise.all([mainTextureUrl, overlayTextureUrl, previewTextureUrl].map(preloadImage));
+    console.info("[BC-Shit Chip Collar] All three committed PNGs loaded successfully.");
+
+    const { groupDef, group, template } = game;
+    const templateEntry = groupDef.Asset?.find(entry =>
+      (typeof entry === "string" && entry === "LeatherCollar") ||
+      (entry && typeof entry === "object" && entry.Name === "LeatherCollar")
+    );
+    const rawTemplate = typeof templateEntry === "string"
+      ? { Name: templateEntry }
+      : templateEntry ? { ...templateEntry } : { Name: "LeatherCollar" };
+
+    if (!window.AssetGet("Female3DCG", "ItemNeck", itemName)) {
+      const templateLayer = template.Layer[0];
+      const collarLayers = [
+        { ...templateLayer, Name: "Main", Priority: 8, HasType: false },
+        { ...templateLayer, Name: "Overlay", Priority: 9, HasType: false }
+      ];
+      const assetData = {
+        ...rawTemplate,
+        Name: itemName,
+        Description: description,
+        DescriptionPlural: description,
+        Value: 0,
+        Random: false,
+        DefaultColor: ["#4D4D4D", "#FF0000"],
+        Layer: collarLayers
+      };
+      window.AssetAdd(group, assetData, window.AssetFemale3DCGExtended, groupDef);
+    }
+
+    const registeredAsset = window.AssetGet("Female3DCG", "ItemNeck", itemName);
+    if (!registeredAsset) {
+      throw new Error("AssetAdd completed but ChipCollar was not present in AssetGet.");
+    }
+    registeredAsset.Description = description;
+    registeredAsset.DescriptionPlural = description;
+    registeredAsset.DefaultColor = ["#4D4D4D", "#FF0000"];
+
+    // Supply the display names locally; no extra translation or sprite files
+    // are required for this mod-added item or its two color layers.
+    const textValues = {
+      [itemName]: description,
+      ["ItemNeck" + itemName]: description,
+      ["AssetItemNeck" + itemName]: description,
+      [itemName + "Main"]: "Main",
+      ["ItemNeck" + itemName + "Main"]: "Main",
+      [itemName + "Overlay"]: "Overlay",
+      ["ItemNeck" + itemName + "Overlay"]: "Overlay"
+    };
+    if (typeof window.TextGet === "function" && !window.__bcShitChipCollarTextGetHook) {
+      const originalTextGet = window.TextGet;
+      window.TextGet = function (key, ...args) {
+        if (typeof key === "string" && Object.prototype.hasOwnProperty.call(textValues, key)) {
+          return textValues[key];
+        }
+        return originalTextGet.call(this, key, ...args);
+      };
+      window.__bcShitChipCollarTextGetHook = true;
+    }
+    let textCacheClass;
+    try { if (typeof TextCache === "function") textCacheClass = TextCache; } catch {}
+    if (textCacheClass?.prototype && typeof textCacheClass.prototype.get === "function" &&
+        !textCacheClass.prototype.__bcShitChipCollarHook) {
+      const originalGet = textCacheClass.prototype.get;
+      textCacheClass.prototype.get = function (key, ...args) {
+        if (typeof key === "string" && Object.prototype.hasOwnProperty.call(textValues, key)) {
+          return textValues[key];
+        }
+        return originalGet.call(this, key, ...args);
+      };
+      Object.defineProperty(textCacheClass.prototype, "__bcShitChipCollarHook", { value: true });
+    }
+    let layerNames;
+    try { if (typeof ItemColorLayerNames !== "undefined") layerNames = ItemColorLayerNames; } catch {}
+    layerNames ||= window.ItemColorLayerNames;
+    if (layerNames?.cache) {
+      layerNames.cache[itemName + "Main"] = "Main";
+      layerNames.cache["ItemNeck" + itemName + "Main"] = "Main";
+      layerNames.cache[itemName + "Overlay"] = "Overlay";
+      layerNames.cache["ItemNeck" + itemName + "Overlay"] = "Overlay";
+    }
+
+    // Registration and inventory ownership are separate in Bondage Club.
+    // Add exactly one copy to the player's ItemNeck inventory on load.
+    const inventoryStarted = Date.now();
+    while ((!window.Player || !Array.isArray(window.Player.Inventory) ||
+            typeof window.InventoryAdd !== "function") &&
+           Date.now() - inventoryStarted < 20000) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const player = window.Player;
+    if (!player || !Array.isArray(player.Inventory) || typeof window.InventoryAdd !== "function") {
+      throw new Error("Chip Collar registered, but the player's inventory was not ready.");
+    }
+    const alreadyOwned = player.Inventory.some(item =>
+      item && item.Name === itemName && item.Group === "ItemNeck"
+    );
+    if (!alreadyOwned) {
+      window.InventoryAdd(player, itemName, "ItemNeck", false);
+      if (typeof window.ServerPlayerInventorySync === "function") {
+        window.ServerPlayerInventorySync();
+      }
+    }
+    if (!player.Inventory.some(item => item && item.Name === itemName && item.Group === "ItemNeck")) {
+      throw new Error("InventoryAdd did not add Chip Collar to the player's ItemNeck inventory.");
+    }
+
+    window.__bcShitChipCollarInstalled = true;
+    player.MustDraw = true;
+    if (typeof window.CharacterLoadCanvasAll === "function") {
+      try { window.CharacterLoadCanvasAll(); } catch (error) {
+        console.warn("[BC-Shit Chip Collar] Character canvas refresh failed.", error);
+      }
+    }
+    console.info("[BC-Shit Chip Collar] Registered Chip Collar with Main (#4D4D4D, priority 8), Overlay (#FF0000, priority 9), and ChipIcon preview; added it to inventory.");
+  } catch (error) {
+    console.error("[BC-Shit Chip Collar] Setup failed.", error);
+  } finally {
+    delete window.__bcShitChipCollarInstalling;
+  }
+})();
