@@ -3782,7 +3782,7 @@
   "use strict";
   const itemName = "ChipCollar";
   const description = "Chip Collar";
-  const textureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@12269be91adc3070e1043fc3aae7df5e3611c88a/sprites/Chip.png";
+  const textureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@7fd9969e857e976f76fc091c5df299b060a2c1cf/sprites/Chip.png";
   if (window.__bcShitChipCollarInstalled) return;
 
   const waitForGame = async () => {
