@@ -4068,6 +4068,25 @@
   registeredAsset.LayerPriority = 99;
   registeredAsset.DefaultColor = assetData.DefaultColor;
 
+  // DrawAssetPreview renders selection-menu thumbnails through DrawImageResize.
+  // Intercept this call directly as well as the lower-level image caches, because
+  // the selection UI can retain a previously cached game path independently.
+  if (typeof window.DrawImageResize === "function" &&
+      !window.__bcShitChipCollarPreviewDrawHook) {
+    const originalDrawImageResize = window.DrawImageResize;
+    window.DrawImageResize = function (source, ...args) {
+      const mappedSource = mapTexture(source);
+      if (mappedSource !== source) {
+        console.info("[BC-Shit Chip Collar] Selection preview redirected", {
+          requested: source,
+          mapped: mappedSource
+        });
+      }
+      return originalDrawImageResize.call(this, mappedSource, ...args);
+    };
+    window.__bcShitChipCollarPreviewDrawHook = true;
+  }
+
   // AssetGetInventoryPath is reserved for extended-item script files.
   // Inventory thumbnails are loaded through AssetGetPreviewPath instead;
   // the image-src hook above routes the Preview/<AssetName>.png request.
