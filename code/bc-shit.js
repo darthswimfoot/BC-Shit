@@ -3862,7 +3862,16 @@
     const path = url.split("?")[0];
     const lowerPath = path.toLowerCase();
     if (!lowerPath.includes(itemName.toLowerCase())) return url;
-    if (lowerPath.includes("/screens/inventory/") || lowerPath.includes("/inventory/")) {
+    // R133 inventory thumbnails are loaded from AssetGetPreviewPath(asset)
+    // as Assets/<Family>/<DynamicGroupName>/Preview/<AssetName>.png.
+    // This is distinct from AssetGetInventoryPath, which is only the script directory.
+    if (lowerPath.includes("/preview/") ||
+        lowerPath.includes("/screens/inventory/") ||
+        lowerPath.includes("/inventory/")) {
+      console.debug("[BC-Shit Chip Collar] Routed inventory preview", {
+        requested: url,
+        mapped: iconTextureUrl
+      });
       return iconTextureUrl;
     }
     const isOverlay = lowerPath.includes("overlay");
@@ -4059,23 +4068,10 @@
   registeredAsset.LayerPriority = 99;
   registeredAsset.DefaultColor = assetData.DefaultColor;
 
-  // Bondage Club builds inventory thumbnails through AssetGetInventoryPath(asset).
-  // Override that specific path for ChipCollar instead of guessing at cache URL patterns.
-  if (typeof window.AssetGetInventoryPath === "function" &&
-      !window.__bcShitChipCollarInventoryPathHook) {
-    const originalInventoryPath = window.AssetGetInventoryPath;
-    window.AssetGetInventoryPath = function (asset, ...args) {
-      if (asset && asset.Name === itemName &&
-          (asset.Group?.Name === "ItemNeck" || asset.Group === "ItemNeck")) {
-        return iconTextureUrl;
-      }
-      return originalInventoryPath.call(this, asset, ...args);
-    };
-    window.__bcShitChipCollarInventoryPathHook = true;
-    console.info("[BC-Shit Chip Collar] Installed dedicated ChipIcon inventory thumbnail path.");
-  } else if (typeof window.AssetGetInventoryPath !== "function") {
-    console.warn("[BC-Shit Chip Collar] AssetGetInventoryPath was unavailable; ChipIcon could not be assigned.");
-  }
+  // AssetGetInventoryPath is reserved for extended-item script files.
+  // Inventory thumbnails are loaded through AssetGetPreviewPath instead;
+  // the image-src hook above routes the Preview/<AssetName>.png request.
+
 
   const textValues = {
     [itemName]: description,
