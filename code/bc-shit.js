@@ -3776,3 +3776,211 @@
   console.log("[BC-Shit] Addon loaded successfully.");
   alert("Addon Loaded.");
 })();
+
+// Register the user's Chip.png as a native ItemNeck collar.
+(async () => {
+  "use strict";
+  const itemName = "ChipCollar";
+  const description = "Chip Collar";
+  const textureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@49381b764768d2e8596fec16be5959ee10070589/sprites/Chip.png";
+  if (window.__bcShitChipCollarInstalled) return;
+
+  const waitForGame = async () => {
+    const started = Date.now();
+    while (Date.now() - started < 20000) {
+      const groupDef = window.AssetFemale3DCG?.find(group => group?.Group === "ItemNeck");
+      const group = window.AssetGroupGet?.("Female3DCG", "ItemNeck");
+      const template = window.AssetGet?.("Female3DCG", "ItemNeck", "LeatherCollar");
+      if (groupDef && group && template && Array.isArray(template.Layer) && template.Layer.length) {
+        return { groupDef, group, template };
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return null;
+  };
+
+  const game = await waitForGame();
+  if (!game) {
+    console.error("[BC-Shit Chip Collar] ItemNeck group or LeatherCollar template was unavailable; collar was not registered.");
+    return;
+  }
+  if (window.AssetGet("Female3DCG", "ItemNeck", itemName)) {
+    window.__bcShitChipCollarInstalled = true;
+    return;
+  }
+
+  const { groupDef, group, template } = game;
+  const rawTemplateEntry = groupDef.Asset?.find(entry =>
+    (typeof entry === "string" && entry === "LeatherCollar") ||
+    (entry && typeof entry === "object" && entry.Name === "LeatherCollar")
+  );
+  const rawTemplate = typeof rawTemplateEntry === "string"
+    ? { Name: rawTemplateEntry }
+    : rawTemplateEntry;
+  if (!rawTemplate) {
+    console.error("[BC-Shit Chip Collar] Could not find the native LeatherCollar definition.");
+    return;
+  }
+
+  const templateLayer = template.Layer[0];
+  const collarLayer = {
+    ...templateLayer,
+    Name: "Main",
+    Priority: 99
+  };
+  const assetData = {
+    ...rawTemplate,
+    Name: itemName,
+    Description: description,
+    DescriptionPlural: description,
+    Priority: 99,
+    LayerPriority: 99,
+    DefaultColor: Array.isArray(template.DefaultColor)
+      ? template.DefaultColor.slice()
+      : (template.DefaultColor || "#FFFFFF"),
+    Layer: [collarLayer]
+  };
+
+  const mapTexture = url => {
+    if (typeof url !== "string") return url;
+    return url.toLowerCase().includes(itemName.toLowerCase()) ? textureUrl : url;
+  };
+
+  // Redirect all R133 texture paths for this asset to the uploaded sprite.
+  const cacheRecords = [];
+  for (const cacheName of ["DrawImageCache", "GLDrawImageCache"]) {
+    let cache = window[cacheName];
+    try {
+      if (!cache && cacheName === "DrawImageCache" && typeof DrawImageCache !== "undefined") cache = DrawImageCache;
+      if (!cache && cacheName === "GLDrawImageCache" && typeof GLDrawImageCache !== "undefined") cache = GLDrawImageCache;
+    } catch {}
+    if (!cache || typeof cache.get !== "function") continue;
+    if (cache.__bcShitChipCollarHook) continue;
+    const originalGet = cache.get;
+    cache.get = function (url, ...args) {
+      return originalGet.call(this, mapTexture(url), ...args);
+    };
+    Object.defineProperty(cache, "__bcShitChipCollarHook", { value: true });
+    cacheRecords.push({ cache, originalGet });
+  }
+
+  let originalGlLoadImage = null;
+  if (typeof window.GLDrawLoadImage === "function" && !window.__bcShitChipCollarGlHook) {
+    originalGlLoadImage = window.GLDrawLoadImage;
+    window.GLDrawLoadImage = function (gl, url, ...args) {
+      return originalGlLoadImage.call(this, gl, mapTexture(url), ...args);
+    };
+    window.__bcShitChipCollarGlHook = true;
+  }
+
+  if (typeof window.fetch === "function" && !window.__bcShitChipCollarFetchHook) {
+    const originalFetch = window.fetch;
+    window.fetch = function (input, init) {
+      const requestUrl = typeof input === "string" ? input
+        : input && typeof input.url === "string" ? input.url : "";
+      const mappedUrl = mapTexture(requestUrl);
+      if (mappedUrl === requestUrl) return originalFetch.call(this, input, init);
+      const headers = new Headers(input instanceof Request ? input.headers : undefined);
+      new Headers(init?.headers || undefined).forEach((value, key) => headers.set(key, value));
+      headers.delete("if-none-match");
+      headers.delete("if-modified-since");
+      return originalFetch.call(this, mappedUrl, { ...(init || {}), headers, cache: "no-store" });
+    };
+    window.__bcShitChipCollarFetchHook = true;
+  }
+
+  // Warm both native caches before making the new item selectable.
+  for (const cacheName of ["DrawImageCache", "GLDrawImageCache"]) {
+    let cache = window[cacheName];
+    try {
+      if (!cache && cacheName === "DrawImageCache" && typeof DrawImageCache !== "undefined") cache = DrawImageCache;
+      if (!cache && cacheName === "GLDrawImageCache" && typeof GLDrawImageCache !== "undefined") cache = GLDrawImageCache;
+    } catch {}
+    if (!cache || typeof cache.get !== "function") continue;
+    try {
+      const entry = cache.get(textureUrl);
+      if (entry && typeof entry.isDoneLoading === "function") {
+        const started = Date.now();
+        while (!entry.isDoneLoading() && Date.now() - started < 15000) {
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        if (entry.state === "error" || entry.state === "failed" || entry.isFailing?.()) {
+          console.error("[BC-Shit Chip Collar] Sprite failed to load in " + cacheName + ".");
+          return;
+        }
+      }
+    } catch (error) {
+      console.error("[BC-Shit Chip Collar] Could not preload sprite in " + cacheName + ".", error);
+      return;
+    }
+  }
+
+  try {
+    window.AssetAdd(group, assetData, window.AssetFemale3DCGExtended, groupDef);
+  } catch (error) {
+    for (const record of cacheRecords) record.cache.get = record.originalGet;
+    console.error("[BC-Shit Chip Collar] AssetAdd failed.", error);
+    return;
+  }
+
+  const registeredAsset = window.AssetGet("Female3DCG", "ItemNeck", itemName);
+  if (!registeredAsset) {
+    console.error("[BC-Shit Chip Collar] AssetAdd returned without a registered asset.");
+    return;
+  }
+  registeredAsset.Description = description;
+  registeredAsset.DescriptionPlural = description;
+  registeredAsset.Priority = 99;
+  registeredAsset.LayerPriority = 99;
+  registeredAsset.DefaultColor = assetData.DefaultColor;
+
+  const textValues = {
+    [itemName]: description,
+    ["ItemNeck" + itemName]: description,
+    ["AssetItemNeck" + itemName]: description,
+    [itemName + "Main"]: "Main",
+    ["ItemNeck" + itemName + "Main"]: "Main"
+  };
+  const installTextHooks = () => {
+    if (typeof window.TextGet === "function" && !window.__bcShitChipCollarTextGetHook) {
+      const originalTextGet = window.TextGet;
+      window.TextGet = function (key, ...args) {
+        if (typeof key === "string" && Object.prototype.hasOwnProperty.call(textValues, key)) {
+          return textValues[key];
+        }
+        return originalTextGet.call(this, key, ...args);
+      };
+      window.__bcShitChipCollarTextGetHook = true;
+    }
+    let cacheClass;
+    try { if (typeof TextCache === "function") cacheClass = TextCache; } catch {}
+    if (cacheClass?.prototype && typeof cacheClass.prototype.get === "function" &&
+        !cacheClass.prototype.__bcShitChipCollarHook) {
+      const originalGet = cacheClass.prototype.get;
+      cacheClass.prototype.get = function (key, ...args) {
+        if (typeof key === "string" && Object.prototype.hasOwnProperty.call(textValues, key)) {
+          return textValues[key];
+        }
+        return originalGet.call(this, key, ...args);
+      };
+      Object.defineProperty(cacheClass.prototype, "__bcShitChipCollarHook", { value: true });
+    }
+    let layerNames;
+    try { if (typeof ItemColorLayerNames !== "undefined") layerNames = ItemColorLayerNames; } catch {}
+    layerNames ||= window.ItemColorLayerNames;
+    if (layerNames?.cache) {
+      layerNames.cache[itemName + "Main"] = "Main";
+      layerNames.cache["ItemNeck" + itemName + "Main"] = "Main";
+    }
+  };
+  installTextHooks();
+  window.__bcShitChipCollarInstalled = true;
+  window.Player && (window.Player.MustDraw = true);
+  if (typeof window.CharacterLoadCanvasAll === "function") {
+    try { window.CharacterLoadCanvasAll(); } catch (error) {
+      console.warn("[BC-Shit Chip Collar] Character canvas refresh failed.", error);
+    }
+  }
+  console.info("[BC-Shit Chip Collar] Registered Chip Collar in ItemNeck with layer priority 99.");
+})();
+
