@@ -3784,6 +3784,7 @@
   const description = "Chip Collar";
   const textureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@54adc356ed218ee081dedd87b80bc6448ca7eee6/sprites/Chip.png";
   const overlayTextureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@c2c9ef11780ac81acc9c02aa6eef5ff39d7649c4/sprites/Chip2.png";
+  const iconTextureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@b34549294c60a31ebcc13aa116b8cc0e198904d7/sprites/ChipIcon.png";
   // Shift BOTH collar sprites upward by 15px while preserving their canvas sizes.
   // The transparent area exposed at the bottom keeps the game texture dimensions unchanged.
   async function shiftCollarTexture(url, label) {
@@ -3879,6 +3880,11 @@
     if (typeof url !== "string" || !url.toLowerCase().includes(itemName.toLowerCase())) return url;
     // Route the upper Overlay layer to Chip2.png; Main remains Chip.png.
     const lowerUrl = url.toLowerCase();
+    // The game's inventory thumbnail is loaded from Screens/Inventory/...;
+    // use the dedicated icon sprite there, without changing worn textures.
+    if (lowerUrl.includes("/screens/inventory/") || lowerUrl.includes("/inventory/")) {
+      return iconTextureUrl;
+    }
     return lowerUrl.includes("_overlay") || lowerUrl.includes("/overlay")
       ? shiftedOverlayTextureUrl
       : shiftedMainTextureUrl;
@@ -3935,7 +3941,7 @@
       if (!cache && cacheName === "GLDrawImageCache" && typeof GLDrawImageCache !== "undefined") cache = GLDrawImageCache;
     } catch {}
     if (!cache || typeof cache.get !== "function") continue;
-    for (const spriteUrl of [textureUrl, shiftedOverlayTextureUrl]) {
+    for (const spriteUrl of [shiftedMainTextureUrl, shiftedOverlayTextureUrl, iconTextureUrl]) {
       try {
         const entry = cache.get(spriteUrl);
         if (entry && typeof entry.isDoneLoading === "function") {
