@@ -4068,27 +4068,33 @@
   registeredAsset.LayerPriority = 99;
   registeredAsset.DefaultColor = assetData.DefaultColor;
 
-  // The appearance selection grid uses DrawItemPreview(Item, Character, x, y, options),
-  // not DrawAssetPreview directly. Intercept that actual menu entry point so the
-  // custom icon is drawn in the selection grid as well as in inventory views.
-  if (typeof window.DrawItemPreview === "function" &&
-      !window.__bcShitChipCollarItemPreviewHook) {
-    const originalDrawItemPreview = window.DrawItemPreview;
-    window.DrawItemPreview = function (item, character, x, y, options) {
-      if (item?.Asset?.Name !== itemName || typeof window.DrawPreviewBox !== "function") {
-        return originalDrawItemPreview.call(this, item, character, x, y, options);
+  // DrawAssetPreview builds the game's real preview path with
+  // AssetGetPreviewPath(asset) + "/" + asset.Name + ".png", then passes it
+  // to DrawPreviewBox. Intercept that final path so the normal selection-menu
+  // renderer draws our uploaded icon without replacing the game's renderer.
+  const previewHookStarted = Date.now();
+  while (typeof window.DrawPreviewBox !== "function" && Date.now() - previewHookStarted < 20000) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  if (typeof window.DrawPreviewBox === "function" &&
+      !window.__bcShitChipCollarPreviewBoxHook) {
+    const originalDrawPreviewBox = window.DrawPreviewBox;
+    window.DrawPreviewBox = function (x, y, path, previewDescription, options) {
+      if (typeof path === "string" &&
+          path.toLowerCase().includes("assets/female3dcg/itemneck/preview/chipcollar") &&
+          path.toLowerCase().endsWith(".png")) {
+        console.debug("[BC-Shit Chip Collar] Replaced game preview path", {
+          requested: path,
+          mapped: iconTextureUrl
+        });
+        path = iconTextureUrl;
       }
-      const asset = item.Asset;
-      const opts = options || {};
-      const description = opts.Description == null
-        ? (character ? asset.DynamicDescription(character) : asset.Description)
-        : opts.Description;
-      return window.DrawPreviewBox(x, y, iconTextureUrl, description, opts);
+      return originalDrawPreviewBox.call(this, x, y, path, previewDescription, options);
     };
-    window.__bcShitChipCollarItemPreviewHook = true;
-    console.info("[BC-Shit Chip Collar] Installed DrawItemPreview selection-menu renderer.");
-  } else if (typeof window.DrawItemPreview !== "function") {
-    console.warn("[BC-Shit Chip Collar] DrawItemPreview was unavailable; selection-menu icon hook was not installed.");
+    window.__bcShitChipCollarPreviewBoxHook = true;
+    console.info("[BC-Shit Chip Collar] Hooked DrawPreviewBox for the ItemNeck/Preview/ChipCollar.png path.");
+  } else {
+    console.warn("[BC-Shit Chip Collar] DrawPreviewBox was unavailable; preview path hook was not installed.");
   }
 
   // AssetGetInventoryPath is reserved for extended-item script files.
