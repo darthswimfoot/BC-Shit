@@ -3785,7 +3785,7 @@
   const textureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@54adc356ed218ee081dedd87b80bc6448ca7eee6/sprites/Chip.png";
   const overlayTextureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@c2c9ef11780ac81acc9c02aa6eef5ff39d7649c4/sprites/Chip2.png";
   const iconTextureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@b34549294c60a31ebcc13aa116b8cc0e198904d7/sprites/ChipIcon.png";
-  const previewFileUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@ecdfa5a9fcd18af69310f55027e9af74cdb9aa7b/sprites/ItemNeck/Preview/ChipCollar.png";
+  const previewFileUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@ecdfa5a9fcd18af69310f55027e9af74cdb9aa7b/sprites/ChipIcon.png";
   // Keep custom textures as HTTPS URLs: R133's image cache skips non-HTTP URLs.
   // The shared 15px vertical offset is applied to the asset definition below.
   const shiftedMainTextureUrl = textureUrl;
