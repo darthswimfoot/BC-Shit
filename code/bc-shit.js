@@ -3785,31 +3785,10 @@
   const textureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@54adc356ed218ee081dedd87b80bc6448ca7eee6/sprites/Chip.png";
   const overlayTextureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@c2c9ef11780ac81acc9c02aa6eef5ff39d7649c4/sprites/Chip2.png";
   const iconTextureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@b34549294c60a31ebcc13aa116b8cc0e198904d7/sprites/ChipIcon.png";
-  // Shift BOTH collar sprites upward by 15px while preserving their canvas sizes.
-  // The transparent area exposed at the bottom keeps the game texture dimensions unchanged.
-  async function shiftCollarTexture(url, label) {
-    try {
-      const response = await fetch(url, { cache: "no-store" });
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const bitmap = await createImageBitmap(await response.blob());
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        const context = canvas.getContext("2d");
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(bitmap, 0, -15);
-        return canvas.toDataURL("image/png");
-      } finally {
-        bitmap.close?.();
-      }
-    } catch (error) {
-      console.warn("[BC-Shit Chip Collar] Could not apply the 15px upward shift to " + label + "; using the original sprite.", error);
-      return url;
-    }
-  }
-  const shiftedMainTextureUrl = await shiftCollarTexture(textureUrl, "Main");
-  const shiftedOverlayTextureUrl = await shiftCollarTexture(overlayTextureUrl, "Overlay");
+  // Keep custom textures as HTTPS URLs: R133's image cache skips non-HTTP URLs.
+  // The shared 15px vertical offset is applied to the asset definition below.
+  const shiftedMainTextureUrl = textureUrl;
+  const shiftedOverlayTextureUrl = overlayTextureUrl;
   if (window.__bcShitChipCollarInstalled) return;
 
   const waitForGame = async () => {
@@ -3871,6 +3850,8 @@
     Random: false,
     Priority: 99,
     LayerPriority: 99,
+    // Move both artwork layers upward together without converting PNGs to data URLs.
+    Top: (Number.isFinite(rawTemplate.Top) ? rawTemplate.Top : 0) - 15,
     // Main uses the requested charcoal default; keep the overlay neutral white.
     DefaultColor: ["#4D4D4D", "#FF0000"],
     Layer: [collarLayer, overlayLayer]
@@ -3885,9 +3866,10 @@
     if (lowerUrl.includes("/screens/inventory/") || lowerUrl.includes("/inventory/")) {
       return iconTextureUrl;
     }
-    return lowerUrl.includes("_overlay") || lowerUrl.includes("/overlay")
-      ? shiftedOverlayTextureUrl
-      : shiftedMainTextureUrl;
+    const isOverlay = /(?:^|[_/.-])overlay(?:[_/.?-]|$)/i.test(url);
+    const mapped = isOverlay ? shiftedOverlayTextureUrl : shiftedMainTextureUrl;
+    console.debug("[BC-Shit Chip Collar] Routed texture", { requested: url, layer: isOverlay ? "Overlay" : "Main", mapped });
+    return mapped;
   };
 
   // Redirect all R133 texture paths for this asset to the uploaded sprite.
