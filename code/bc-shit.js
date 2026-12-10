@@ -3797,11 +3797,15 @@
         const groupDef = window.AssetFemale3DCG?.find(group => group?.Group === "ItemNeck");
         const group = window.AssetGroupGet?.("Female3DCG", "ItemNeck");
         const template = window.AssetGet?.("Female3DCG", "ItemNeck", "LeatherCollar");
+        // R134 declares the cache constructor as the global lexical class
+        // CachedImage; it is not exposed as window.CachedImageClass.
+        let cachedImageClass;
+        try { if (typeof CachedImage === "function") cachedImageClass = CachedImage; } catch {}
         if (groupDef && group && template?.Layer?.length &&
             typeof window.AssetAdd === "function" &&
             typeof window.InventoryItemCreate === "function" &&
-            typeof window.CachedImageClass?.prototype?._fetch === "function") {
-          return { groupDef, group, template };
+            typeof cachedImageClass?.prototype?._fetch === "function") {
+          return { groupDef, group, template, cachedImageClass };
         }
         await new Promise(resolve => setTimeout(resolve, 100));
       }
@@ -3826,7 +3830,7 @@
     // is not involved in the cache's fetch, so redirect the URL only while the
     // cache fetches it. Restore CachedImage.url immediately afterward so the
     // cache and character-refresh logic retain the game's original asset path.
-    const cachedImagePrototype = window.CachedImageClass.prototype;
+    const cachedImagePrototype = game.cachedImageClass.prototype;
     if (!cachedImagePrototype.__bcShitChipCollarFetchHook) {
       const originalFetch = cachedImagePrototype._fetch;
       cachedImagePrototype._fetch = async function (generation, errCause) {
@@ -3895,10 +3899,6 @@
         Value: 0,
         Random: false,
         DefaultColor: ["#4D4D4D", "#FF0000"],
-        // AssetGetPreviewPath uses DynamicPreviewImage when supplied; this
-        // prevents the game from constructing the nonexistent local
-        // ItemNeck/Preview/ChipCollar.png path in the first place.
-        DynamicPreviewImage: () => previewTextureUrl,
         Layer: collarLayers
       };
       // The collar is free and added locally; never inherit LeatherCollar's
