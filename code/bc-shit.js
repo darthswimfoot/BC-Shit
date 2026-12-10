@@ -3912,6 +3912,9 @@
         DefaultColor: ["#4D4D4D", "#FF0000"],
         Layer: collarLayers
       };
+      // The collar is free and added locally; never inherit LeatherCollar's
+      // inventory identifier, which belongs to the native asset.
+      delete assetData.InventoryID;
       window.AssetAdd(group, assetData, window.AssetFemale3DCGExtended, groupDef);
     }
 
