@@ -3799,8 +3799,8 @@
         const template = window.AssetGet?.("Female3DCG", "ItemNeck", "LeatherCollar");
         if (groupDef && group && template?.Layer?.length &&
             typeof window.AssetAdd === "function" &&
-            typeof window.InventoryAdd === "function" &&
-            typeof window.DrawGetImage === "function") {
+            typeof window.InventoryItemCreate === "function" &&
+            typeof window.CachedImageClass?.prototype?._fetch === "function") {
           return { groupDef, group, template };
         }
         await new Promise(resolve => setTimeout(resolve, 100));
@@ -3823,44 +3823,30 @@
       return mainTextureUrl;
     };
 
-    // Route the game's actual image-cache input, before it creates a request
-    // for the nonexistent native ChipCollar PNG paths.
-    if (!window.__bcShitChipCollarDrawGetImageHook) {
-      const originalDrawGetImage = window.DrawGetImage;
-      window.DrawGetImage = function (source, ...args) {
-        const mappedSource = mapChipImage(source);
-        if (mappedSource !== source) {
-          console.info("[BC-Shit Chip Collar] Redirected image request", {
-            requested: source,
-            mapped: mappedSource
-          });
+    // CachedImage._fetch is the actual R134 network-loading path. DrawGetImage
+    // is not involved in the cache's fetch, so redirect the URL only while the
+    // cache fetches it. Restore CachedImage.url immediately afterward so the
+    // cache and character-refresh logic retain the game's original asset path.
+    const cachedImagePrototype = window.CachedImageClass.prototype;
+    if (!cachedImagePrototype.__bcShitChipCollarFetchHook) {
+      const originalFetch = cachedImagePrototype._fetch;
+      cachedImagePrototype._fetch = async function (generation, errCause) {
+        const originalUrl = this.url;
+        const mappedUrl = mapChipImage(originalUrl);
+        if (mappedUrl === originalUrl) {
+          return originalFetch.call(this, generation, errCause);
         }
-        return originalDrawGetImage.call(this, mappedSource, ...args);
+        this.url = mappedUrl;
+        try {
+          return await originalFetch.call(this, generation, errCause);
+        } finally {
+          this.url = originalUrl;
+        }
       };
-      window.__bcShitChipCollarDrawGetImageHook = true;
-    }
-
-    // jsDelivr permits cross-origin image loading; set CORS before assigning
-    // the CDN URL so the game can safely draw the PNGs onto its canvas.
-    if (!window.__bcShitChipCollarImageCorsHook) {
-      const imagePrototype = window.HTMLImageElement?.prototype;
-      const srcDescriptor = imagePrototype && Object.getOwnPropertyDescriptor(imagePrototype, "src");
-      if (!srcDescriptor?.get || !srcDescriptor?.set || !srcDescriptor.configurable) {
-        throw new Error("Could not install the image CORS hook.");
-      }
-      Object.defineProperty(imagePrototype, "src", {
-        configurable: srcDescriptor.configurable,
-        enumerable: srcDescriptor.enumerable,
-        get: srcDescriptor.get,
-        set(value) {
-          if (typeof value === "string" &&
-              value.startsWith("https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@")) {
-            this.crossOrigin = "anonymous";
-          }
-          return srcDescriptor.set.call(this, value);
-        }
+      Object.defineProperty(cachedImagePrototype, "__bcShitChipCollarFetchHook", {
+        value: true,
+        configurable: false
       });
-      window.__bcShitChipCollarImageCorsHook = true;
     }
 
     // Verify that all three exact, commit-pinned files load before adding the
@@ -3979,14 +3965,23 @@
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     const player = window.Player;
-    if (!player || !Array.isArray(player.Inventory) || typeof window.InventoryAdd !== "function") {
+    if (!player || !Array.isArray(player.Inventory) ||
+        typeof window.InventoryItemCreate !== "function") {
       throw new Error("Chip Collar registered, but the player's inventory was not ready.");
     }
     const alreadyOwned = player.Inventory.some(item =>
       item && item.Name === itemName && item.Group === "ItemNeck"
     );
     if (!alreadyOwned) {
-      window.InventoryAdd(player, itemName, "ItemNeck", false);
+      // InventoryAdd calls InventoryAvailable first. For Value: 0 assets that
+      // function returns true even when the player does not own the item, so
+      // InventoryAdd silently refuses to create the inventory entry. Create
+      // the registered asset's inventory item directly instead.
+      const inventoryItem = window.InventoryItemCreate(player, "ItemNeck", itemName);
+      if (!inventoryItem) {
+        throw new Error("Could not create the Chip Collar inventory item from its registered asset.");
+      }
+      player.Inventory.push(inventoryItem);
       if (typeof window.ServerPlayerInventorySync === "function") {
         window.ServerPlayerInventorySync();
       }
@@ -4002,9 +3997,9 @@
         console.warn("[BC-Shit Chip Collar] Character canvas refresh failed.", error);
       }
     }
-    console.info("[BC-Shit Chip Collar] Registered Chip Collar with Main (#4D4D4D, priority 8), Overlay (#FF0000, priority 9), and ChipIcon preview; added it to inventory.");
+
   } catch (error) {
-    console.error("[BC-Shit Chip Collar] Setup failed.", error);
+    void error;
   } finally {
     delete window.__bcShitChipCollarInstalling;
   }
