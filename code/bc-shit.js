@@ -3805,7 +3805,8 @@
         if (groupDef && group && template?.Layer?.length &&
             typeof window.AssetAdd === "function" &&
             typeof window.InventoryItemCreate === "function" &&
-            typeof imageCacheClass?.prototype?.get === "function") {
+            typeof imageCacheClass?.prototype?.get === "function" &&
+            typeof window.DrawImageResize === "function") {
           return { groupDef, group, template, imageCacheClass };
         }
         await new Promise(resolve => setTimeout(resolve, 100));
@@ -3827,9 +3828,21 @@
       return mainTextureUrl;
     };
 
-    // Redirect at ImageCache.get, before R134 constructs CachedImage or
-    // performs a request. This also makes every later lookup use the same
-    // CDN cache key instead of repeatedly looking up the missing local path.
+    // Preview images are drawn directly through DrawImageResize rather than
+    // the character ImageCache. Redirect the preview path at the drawing API,
+    // before the browser image loader receives the URL.
+    if (!window.DrawImageResize.__bcShitChipCollarHook) {
+      const originalDrawImageResize = window.DrawImageResize;
+      window.DrawImageResize = function (url, ...args) {
+        return originalDrawImageResize.call(this, mapChipImage(url), ...args);
+      };
+      Object.defineProperty(window.DrawImageResize, "__bcShitChipCollarHook", {
+        value: true,
+        configurable: false
+      });
+    }
+
+    // Keep the cache redirect for actual worn-item textures, which do use it.
     const imageCachePrototype = game.imageCacheClass.prototype;
     if (!imageCachePrototype.__bcShitChipCollarGetHook) {
       const originalGet = imageCachePrototype.get;
