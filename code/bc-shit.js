@@ -3974,6 +3974,39 @@
     }
   };
   installTextHooks();
+
+  // Registering the asset does not put it in the player's wardrobe.
+  // Add it explicitly to the player's ItemNeck inventory, without duplicates.
+  const inventoryStarted = Date.now();
+  while ((!window.Player || !Array.isArray(window.Player.Inventory) ||
+          typeof window.InventoryAdd !== "function") &&
+         Date.now() - inventoryStarted < 20000) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  const player = window.Player;
+  if (!player || !Array.isArray(player.Inventory) ||
+      typeof window.InventoryAdd !== "function") {
+    console.error("[BC-Shit Chip Collar] Asset registered, but the player's inventory was unavailable; could not add the collar.");
+    return;
+  }
+  const alreadyOwned = player.Inventory.some(item =>
+    item && item.Name === itemName && item.Group === "ItemNeck"
+  );
+  if (!alreadyOwned) {
+    try {
+      window.InventoryAdd(player, itemName, "ItemNeck", false);
+      if (typeof window.ServerPlayerInventorySync === "function") {
+        window.ServerPlayerInventorySync();
+      }
+      console.info("[BC-Shit Chip Collar] Added Chip Collar to the player's ItemNeck inventory.");
+    } catch (error) {
+      console.error("[BC-Shit Chip Collar] Could not add Chip Collar to the player's inventory.", error);
+      return;
+    }
+  } else {
+    console.info("[BC-Shit Chip Collar] Chip Collar is already in the player's ItemNeck inventory.");
+  }
+
   window.__bcShitChipCollarInstalled = true;
   window.Player && (window.Player.MustDraw = true);
   if (typeof window.CharacterLoadCanvasAll === "function") {
