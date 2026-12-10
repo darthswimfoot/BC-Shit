@@ -3785,7 +3785,7 @@
   const textureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@54adc356ed218ee081dedd87b80bc6448ca7eee6/sprites/Chip.png";
   const overlayTextureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@c2c9ef11780ac81acc9c02aa6eef5ff39d7649c4/sprites/Chip2.png";
   const iconTextureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@b34549294c60a31ebcc13aa116b8cc0e198904d7/sprites/ChipIcon.png";
-  const previewDirectoryUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@ecdfa5a9fcd18af69310f55027e9af74cdb9aa7b/sprites/ItemNeck/Preview";
+  const previewFileUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@ecdfa5a9fcd18af69310f55027e9af74cdb9aa7b/sprites/ItemNeck/Preview/ChipCollar.png";
   // Keep custom textures as HTTPS URLs: R133's image cache skips non-HTTP URLs.
   // The shared 15px vertical offset is applied to the asset definition below.
   const shiftedMainTextureUrl = textureUrl;
@@ -3862,16 +3862,20 @@
     if (typeof url !== "string") return url;
     const path = url.split("?")[0];
     const lowerPath = path.toLowerCase();
-    // The custom preview directory already contains the exact game-expected filename.
+    // Route the game's native ChipCollar preview request directly to the committed PNG.
+    if (lowerPath.includes("/assets/female3dcg/itemneck/preview/chipcollar.png")) {
+      console.info("[BC-Shit Chip Collar] Routed native preview URL", {
+        requested: url,
+        mapped: previewFileUrl
+      });
+      return previewFileUrl;
+    }
     if (lowerPath.includes("/sprites/itemneck/preview/chipcollar.png")) return url;
     if (!lowerPath.includes(itemName.toLowerCase())) return url;
-    // R133 inventory thumbnails are loaded from AssetGetPreviewPath(asset)
-    // as Assets/<Family>/<DynamicGroupName>/Preview/<AssetName>.png.
-    // This is distinct from AssetGetInventoryPath, which is only the script directory.
-    if (lowerPath.includes("/preview/") ||
-        lowerPath.includes("/screens/inventory/") ||
+    // Keep inventory-script and other item-specific requests separate from the preview.
+    if (lowerPath.includes("/screens/inventory/") ||
         lowerPath.includes("/inventory/")) {
-      console.debug("[BC-Shit Chip Collar] Routed inventory preview", {
+      console.debug("[BC-Shit Chip Collar] Routed inventory resource", {
         requested: url,
         mapped: iconTextureUrl
       });
@@ -4071,32 +4075,31 @@
   registeredAsset.LayerPriority = 99;
   registeredAsset.DefaultColor = assetData.DefaultColor;
 
-  // DrawAssetPreview asks AssetGetPreviewPath(asset) for the preview directory,
-  // then appends the asset's exact name and ".png". Give only this custom asset
-  // the matching directory hosted by this repository. The file there is named
-  // ChipCollar.png, exactly as the game's preview convention requires.
+  // DrawAssetPreview passes the game's native preview path to DrawPreviewBox.
+  // Intercept that final path and give DrawPreviewBox the direct jsDelivr PNG URL.
   const previewHookStarted = Date.now();
-  while (typeof window.AssetGetPreviewPath !== "function" &&
+  while (typeof window.DrawPreviewBox !== "function" &&
          Date.now() - previewHookStarted < 20000) {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  if (typeof window.AssetGetPreviewPath === "function" &&
-      !window.__bcShitChipCollarPreviewPathHook) {
-    const originalAssetGetPreviewPath = window.AssetGetPreviewPath;
-    window.AssetGetPreviewPath = function (asset, ...args) {
-      if (asset?.Name === itemName) {
-        console.info("[BC-Shit Chip Collar] Using repository preview directory", {
-          asset: asset.Name,
-          preview: previewDirectoryUrl + "/" + itemName + ".png"
+  if (typeof window.DrawPreviewBox === "function" &&
+      !window.__bcShitChipCollarPreviewBoxHook) {
+    const originalDrawPreviewBox = window.DrawPreviewBox;
+    window.DrawPreviewBox = function (x, y, path, previewDescription, options) {
+      if (typeof path === "string" &&
+          path.toLowerCase().includes("assets/female3dcg/itemneck/preview/chipcollar.png")) {
+        console.info("[BC-Shit Chip Collar] Replaced native preview request with direct PNG URL", {
+          requested: path,
+          mapped: previewFileUrl
         });
-        return previewDirectoryUrl;
+        path = previewFileUrl;
       }
-      return originalAssetGetPreviewPath.call(this, asset, ...args);
+      return originalDrawPreviewBox.call(this, x, y, path, previewDescription, options);
     };
-    window.__bcShitChipCollarPreviewPathHook = true;
-    console.info("[BC-Shit Chip Collar] Hooked AssetGetPreviewPath for ChipCollar.");
+    window.__bcShitChipCollarPreviewBoxHook = true;
+    console.info("[BC-Shit Chip Collar] Hooked DrawPreviewBox for the direct ChipCollar PNG URL.");
   } else {
-    console.error("[BC-Shit Chip Collar] AssetGetPreviewPath was unavailable; custom preview directory was not installed.");
+    console.error("[BC-Shit Chip Collar] DrawPreviewBox was unavailable; direct preview routing was not installed.");
   }
 
 
