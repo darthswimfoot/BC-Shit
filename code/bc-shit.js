@@ -4068,23 +4068,25 @@
   registeredAsset.LayerPriority = 99;
   registeredAsset.DefaultColor = assetData.DefaultColor;
 
-  // DrawAssetPreview renders selection-menu thumbnails through DrawImageResize.
-  // Intercept this call directly as well as the lower-level image caches, because
-  // the selection UI can retain a previously cached game path independently.
-  if (typeof window.DrawImageResize === "function" &&
-      !window.__bcShitChipCollarPreviewDrawHook) {
-    const originalDrawImageResize = window.DrawImageResize;
-    window.DrawImageResize = function (source, ...args) {
-      const mappedSource = mapTexture(source);
-      if (mappedSource !== source) {
-        console.info("[BC-Shit Chip Collar] Selection preview redirected", {
-          requested: source,
-          mapped: mappedSource
-        });
+  // DrawAssetPreview builds the selection-menu thumbnail path from the asset's
+  // game preview directory. Bypass that path for this one custom asset and draw
+  // ChipIcon.png directly, using the game's own preview-box renderer.
+  if (typeof window.DrawAssetPreview === "function" &&
+      !window.__bcShitChipCollarAssetPreviewHook) {
+    const originalDrawAssetPreview = window.DrawAssetPreview;
+    window.DrawAssetPreview = function (x, y, asset, options) {
+      if (asset?.Name !== itemName || typeof window.DrawPreviewBox !== "function") {
+        return originalDrawAssetPreview.call(this, x, y, asset, options);
       }
-      return originalDrawImageResize.call(this, mappedSource, ...args);
+      const opts = options || {};
+      const character = opts.C;
+      const description = opts.Description == null
+        ? (character ? asset.DynamicDescription(character) : asset.Description)
+        : opts.Description;
+      return window.DrawPreviewBox(x, y, iconTextureUrl, description, opts);
     };
-    window.__bcShitChipCollarPreviewDrawHook = true;
+    window.__bcShitChipCollarAssetPreviewHook = true;
+    console.info("[BC-Shit Chip Collar] Installed direct selection-menu preview renderer.");
   }
 
   // AssetGetInventoryPath is reserved for extended-item script files.
