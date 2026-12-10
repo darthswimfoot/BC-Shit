@@ -3784,27 +3784,31 @@
   const description = "Chip Collar";
   const textureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@54adc356ed218ee081dedd87b80bc6448ca7eee6/sprites/Chip.png";
   const overlayTextureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@c2c9ef11780ac81acc9c02aa6eef5ff39d7649c4/sprites/Chip2.png";
-  // Shift only the Overlay artwork upward by 15px while preserving its canvas size.
+  // Shift BOTH collar sprites upward by 15px while preserving their canvas sizes.
   // The transparent area exposed at the bottom keeps the game texture dimensions unchanged.
-  let shiftedOverlayTextureUrl = overlayTextureUrl;
-  try {
-    const response = await fetch(overlayTextureUrl, { cache: "no-store" });
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    const bitmap = await createImageBitmap(await response.blob());
+  async function shiftCollarTexture(url, label) {
     try {
-      const canvas = document.createElement("canvas");
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const context = canvas.getContext("2d");
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(bitmap, 0, -15);
-      shiftedOverlayTextureUrl = canvas.toDataURL("image/png");
-    } finally {
-      bitmap.close?.();
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const bitmap = await createImageBitmap(await response.blob());
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext("2d");
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, -15);
+        return canvas.toDataURL("image/png");
+      } finally {
+        bitmap.close?.();
+      }
+    } catch (error) {
+      console.warn("[BC-Shit Chip Collar] Could not apply the 15px upward shift to " + label + "; using the original sprite.", error);
+      return url;
     }
-  } catch (error) {
-    console.warn("[BC-Shit Chip Collar] Could not apply the 15px Overlay shift; using the original Chip2 texture.", error);
   }
+  const shiftedMainTextureUrl = await shiftCollarTexture(textureUrl, "Main");
+  const shiftedOverlayTextureUrl = await shiftCollarTexture(overlayTextureUrl, "Overlay");
   if (window.__bcShitChipCollarInstalled) return;
 
   const waitForGame = async () => {
@@ -3877,7 +3881,7 @@
     const lowerUrl = url.toLowerCase();
     return lowerUrl.includes("_overlay") || lowerUrl.includes("/overlay")
       ? shiftedOverlayTextureUrl
-      : textureUrl;
+      : shiftedMainTextureUrl;
   };
 
   // Redirect all R133 texture paths for this asset to the uploaded sprite.
