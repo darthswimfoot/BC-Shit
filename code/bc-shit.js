@@ -3773,7 +3773,7 @@
     delete window.__restoreBCShitHeadTails;
     void 0;
   };
-  console.log("[BC-Shit] Addon loaded successfully.");
+
   alert("Addon Loaded.");
 })();
 
@@ -3782,7 +3782,7 @@
   "use strict";
   const itemName = "ChipCollar";
   const description = "Chip Collar";
-  const spriteRoot = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@f7dbdeb92a6935848221dd4e48d1bdf832537546/sprites/";
+  const spriteRoot = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@e18f32e4bc12b84a49743a9c237579533855d462/sprites/";
   const mainTextureUrl = spriteRoot + "Chip.png";
   const overlayTextureUrl = spriteRoot + "Chip2.png";
   const previewTextureUrl = spriteRoot + "ChipIcon.png";
@@ -3810,7 +3810,7 @@
 
     const game = await waitForGame();
     if (!game) {
-      console.error("[BC-Shit Chip Collar] Game APIs or the native LeatherCollar template were unavailable; nothing was registered.");
+      return;
       return;
     }
 
@@ -3871,7 +3871,7 @@
     });
 
     await Promise.all([mainTextureUrl, overlayTextureUrl, previewTextureUrl].map(preloadImage));
-    console.info("[BC-Shit Chip Collar] All three committed PNGs loaded successfully.");
+
 
     const { groupDef, group, template } = game;
     const templateEntry = groupDef.Asset?.find(entry =>
@@ -3960,7 +3960,7 @@
     // Add exactly one copy to the player's ItemNeck inventory on load.
     const inventoryStarted = Date.now();
     while ((!window.Player || !Array.isArray(window.Player.Inventory) ||
-            typeof window.InventoryAdd !== "function") &&
+            typeof window.InventoryItemCreate !== "function") &&
            Date.now() - inventoryStarted < 20000) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
@@ -3987,14 +3987,14 @@
       }
     }
     if (!player.Inventory.some(item => item && item.Name === itemName && item.Group === "ItemNeck")) {
-      throw new Error("InventoryAdd did not add Chip Collar to the player's ItemNeck inventory.");
+      throw new Error("Chip Collar inventory entry was not retained.");
     }
 
     window.__bcShitChipCollarInstalled = true;
     player.MustDraw = true;
     if (typeof window.CharacterLoadCanvasAll === "function") {
       try { window.CharacterLoadCanvasAll(); } catch (error) {
-        console.warn("[BC-Shit Chip Collar] Character canvas refresh failed.", error);
+        void error;
       }
     }
 
