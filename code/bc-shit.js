@@ -3811,7 +3811,6 @@
     const game = await waitForGame();
     if (!game) {
       return;
-      return;
     }
 
     const mapChipImage = url => {
