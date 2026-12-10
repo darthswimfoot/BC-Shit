@@ -4087,7 +4087,7 @@
     const originalDrawPreviewBox = window.DrawPreviewBox;
     window.DrawPreviewBox = function (x, y, path, previewDescription, options) {
       if (typeof path === "string" &&
-          path.toLowerCase().includes("assets/female3dcg/itemneck/preview/chipcollar.png")) {
+          path.toLowerCase().includes("/sprites/chipicon.png")) {
         console.info("[BC-Shit Chip Collar] Replaced native preview request with direct PNG URL", {
           requested: path,
           mapped: previewFileUrl
