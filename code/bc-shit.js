@@ -3783,6 +3783,7 @@
   const itemName = "ChipCollar";
   const description = "Chip Collar";
   const textureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@7fd9969e857e976f76fc091c5df299b060a2c1cf/sprites/Chip.png";
+  const overlayTextureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@92743ffc65f39cdabc8e301d70cef223c5ffd6cd/sprites/Chip2.png";
   if (window.__bcShitChipCollarInstalled) return;
 
   const waitForGame = async () => {
@@ -3828,6 +3829,11 @@
     Name: "Main",
     Priority: 99
   };
+  const overlayLayer = {
+    ...templateLayer,
+    Name: "Overlay",
+    Priority: 100
+  };
   const assetData = {
     ...rawTemplate,
     Name: itemName,
@@ -3842,12 +3848,16 @@
     DefaultColor: Array.isArray(template.DefaultColor)
       ? template.DefaultColor.slice()
       : (template.DefaultColor || "#FFFFFF"),
-    Layer: [collarLayer]
+    Layer: [collarLayer, overlayLayer]
   };
 
   const mapTexture = url => {
-    if (typeof url !== "string") return url;
-    return url.toLowerCase().includes(itemName.toLowerCase()) ? textureUrl : url;
+    if (typeof url !== "string" || !url.toLowerCase().includes(itemName.toLowerCase())) return url;
+    // Route the upper Overlay layer to Chip2.png; Main remains Chip.png.
+    const lowerUrl = url.toLowerCase();
+    return lowerUrl.includes("_overlay") || lowerUrl.includes("/overlay")
+      ? overlayTextureUrl
+      : textureUrl;
   };
 
   // Redirect all R133 texture paths for this asset to the uploaded sprite.
@@ -3893,7 +3903,7 @@
     window.__bcShitChipCollarFetchHook = true;
   }
 
-  // Warm both native caches before making the new item selectable.
+  // Warm both textures in both native caches before making the new item selectable.
   for (const cacheName of ["DrawImageCache", "GLDrawImageCache"]) {
     let cache = window[cacheName];
     try {
@@ -3901,21 +3911,23 @@
       if (!cache && cacheName === "GLDrawImageCache" && typeof GLDrawImageCache !== "undefined") cache = GLDrawImageCache;
     } catch {}
     if (!cache || typeof cache.get !== "function") continue;
-    try {
-      const entry = cache.get(textureUrl);
-      if (entry && typeof entry.isDoneLoading === "function") {
-        const started = Date.now();
-        while (!entry.isDoneLoading() && Date.now() - started < 15000) {
-          await new Promise(resolve => setTimeout(resolve, 50));
+    for (const spriteUrl of [textureUrl, overlayTextureUrl]) {
+      try {
+        const entry = cache.get(spriteUrl);
+        if (entry && typeof entry.isDoneLoading === "function") {
+          const started = Date.now();
+          while (!entry.isDoneLoading() && Date.now() - started < 15000) {
+            await new Promise(resolve => setTimeout(resolve, 50));
+          }
+          if (entry.state === "error" || entry.state === "failed" || entry.isFailing?.()) {
+            console.error("[BC-Shit Chip Collar] Sprite failed to load in " + cacheName + ": " + spriteUrl);
+            return;
+          }
         }
-        if (entry.state === "error" || entry.state === "failed" || entry.isFailing?.()) {
-          console.error("[BC-Shit Chip Collar] Sprite failed to load in " + cacheName + ".");
-          return;
-        }
+      } catch (error) {
+        console.error("[BC-Shit Chip Collar] Could not preload sprite in " + cacheName + ".", error);
+        return;
       }
-    } catch (error) {
-      console.error("[BC-Shit Chip Collar] Could not preload sprite in " + cacheName + ".", error);
-      return;
     }
   }
 
@@ -3943,7 +3955,9 @@
     ["ItemNeck" + itemName]: description,
     ["AssetItemNeck" + itemName]: description,
     [itemName + "Main"]: "Main",
-    ["ItemNeck" + itemName + "Main"]: "Main"
+    ["ItemNeck" + itemName + "Main"]: "Main",
+    [itemName + "Overlay"]: "Overlay",
+    ["ItemNeck" + itemName + "Overlay"]: "Overlay"
   };
   const installTextHooks = () => {
     if (typeof window.TextGet === "function" && !window.__bcShitChipCollarTextGetHook) {
@@ -3975,6 +3989,8 @@
     if (layerNames?.cache) {
       layerNames.cache[itemName + "Main"] = "Main";
       layerNames.cache["ItemNeck" + itemName + "Main"] = "Main";
+      layerNames.cache[itemName + "Overlay"] = "Overlay";
+      layerNames.cache["ItemNeck" + itemName + "Overlay"] = "Overlay";
     }
   };
   installTextHooks();
