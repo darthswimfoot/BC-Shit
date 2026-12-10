@@ -4068,25 +4068,27 @@
   registeredAsset.LayerPriority = 99;
   registeredAsset.DefaultColor = assetData.DefaultColor;
 
-  // DrawAssetPreview builds the selection-menu thumbnail path from the asset's
-  // game preview directory. Bypass that path for this one custom asset and draw
-  // ChipIcon.png directly, using the game's own preview-box renderer.
-  if (typeof window.DrawAssetPreview === "function" &&
-      !window.__bcShitChipCollarAssetPreviewHook) {
-    const originalDrawAssetPreview = window.DrawAssetPreview;
-    window.DrawAssetPreview = function (x, y, asset, options) {
-      if (asset?.Name !== itemName || typeof window.DrawPreviewBox !== "function") {
-        return originalDrawAssetPreview.call(this, x, y, asset, options);
+  // The appearance selection grid uses DrawItemPreview(Item, Character, x, y, options),
+  // not DrawAssetPreview directly. Intercept that actual menu entry point so the
+  // custom icon is drawn in the selection grid as well as in inventory views.
+  if (typeof window.DrawItemPreview === "function" &&
+      !window.__bcShitChipCollarItemPreviewHook) {
+    const originalDrawItemPreview = window.DrawItemPreview;
+    window.DrawItemPreview = function (item, character, x, y, options) {
+      if (item?.Asset?.Name !== itemName || typeof window.DrawPreviewBox !== "function") {
+        return originalDrawItemPreview.call(this, item, character, x, y, options);
       }
+      const asset = item.Asset;
       const opts = options || {};
-      const character = opts.C;
       const description = opts.Description == null
         ? (character ? asset.DynamicDescription(character) : asset.Description)
         : opts.Description;
       return window.DrawPreviewBox(x, y, iconTextureUrl, description, opts);
     };
-    window.__bcShitChipCollarAssetPreviewHook = true;
-    console.info("[BC-Shit Chip Collar] Installed direct selection-menu preview renderer.");
+    window.__bcShitChipCollarItemPreviewHook = true;
+    console.info("[BC-Shit Chip Collar] Installed DrawItemPreview selection-menu renderer.");
+  } else if (typeof window.DrawItemPreview !== "function") {
+    console.warn("[BC-Shit Chip Collar] DrawItemPreview was unavailable; selection-menu icon hook was not installed.");
   }
 
   // AssetGetInventoryPath is reserved for extended-item script files.
