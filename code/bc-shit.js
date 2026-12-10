@@ -3784,6 +3784,27 @@
   const description = "Chip Collar";
   const textureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@54adc356ed218ee081dedd87b80bc6448ca7eee6/sprites/Chip.png";
   const overlayTextureUrl = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@c2c9ef11780ac81acc9c02aa6eef5ff39d7649c4/sprites/Chip2.png";
+  // Shift only the Overlay artwork upward by 15px while preserving its canvas size.
+  // The transparent area exposed at the bottom keeps the game texture dimensions unchanged.
+  let shiftedOverlayTextureUrl = overlayTextureUrl;
+  try {
+    const response = await fetch(overlayTextureUrl, { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const bitmap = await createImageBitmap(await response.blob());
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext("2d");
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, -15);
+      shiftedOverlayTextureUrl = canvas.toDataURL("image/png");
+    } finally {
+      bitmap.close?.();
+    }
+  } catch (error) {
+    console.warn("[BC-Shit Chip Collar] Could not apply the 15px Overlay shift; using the original Chip2 texture.", error);
+  }
   if (window.__bcShitChipCollarInstalled) return;
 
   const waitForGame = async () => {
@@ -3846,7 +3867,7 @@
     Priority: 99,
     LayerPriority: 99,
     // Main uses the requested charcoal default; keep the overlay neutral white.
-    DefaultColor: ["#4D4D4D", "#FFFFFF"],
+    DefaultColor: ["#4D4D4D", "#FF0000"],
     Layer: [collarLayer, overlayLayer]
   };
 
@@ -3855,7 +3876,7 @@
     // Route the upper Overlay layer to Chip2.png; Main remains Chip.png.
     const lowerUrl = url.toLowerCase();
     return lowerUrl.includes("_overlay") || lowerUrl.includes("/overlay")
-      ? overlayTextureUrl
+      ? shiftedOverlayTextureUrl
       : textureUrl;
   };
 
@@ -3910,7 +3931,7 @@
       if (!cache && cacheName === "GLDrawImageCache" && typeof GLDrawImageCache !== "undefined") cache = GLDrawImageCache;
     } catch {}
     if (!cache || typeof cache.get !== "function") continue;
-    for (const spriteUrl of [textureUrl, overlayTextureUrl]) {
+    for (const spriteUrl of [textureUrl, shiftedOverlayTextureUrl]) {
       try {
         const entry = cache.get(spriteUrl);
         if (entry && typeof entry.isDoneLoading === "function") {
