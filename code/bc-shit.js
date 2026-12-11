@@ -3849,6 +3849,23 @@
       return mainTextureUrl;
     };
 
+    // R134's ImageCache fetches image bytes before decoding them. Intercept
+    // fetch itself; changing Image.src alone cannot redirect that request.
+    if (!window.__bcShitChipCollarFetchHook) {
+      const originalFetch = window.fetch;
+      window.fetch = function (input, init) {
+        const requestUrl = typeof input === "string" ? input
+          : input && typeof input.url === "string" ? input.url : "";
+        const mappedUrl = mapChipImage(requestUrl);
+        if (mappedUrl === requestUrl) return originalFetch.call(this, input, init);
+        if (input instanceof Request) {
+          return originalFetch.call(this, new Request(mappedUrl, input), init);
+        }
+        return originalFetch.call(this, mappedUrl, init);
+      };
+      window.__bcShitChipCollarFetchHook = true;
+    }
+
     // Final browser boundary: the R134 image cache can retain its own loader
     // references, but every HTMLImageElement URL is assigned through this setter.
     const imagePrototype = window.HTMLImageElement?.prototype;
