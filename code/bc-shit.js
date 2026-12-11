@@ -3849,6 +3849,21 @@
       return mainTextureUrl;
     };
 
+    // DrawImageEx resolves string sources through DrawGetImage. Intercept that
+    // exact entry point before the game's DrawCacheImage lookup and Image.src.
+    let originalDrawGetImage;
+    try { originalDrawGetImage = DrawGetImage; } catch {}
+    if (typeof originalDrawGetImage !== "function") {
+      throw new Error("The game's DrawGetImage function is unavailable.");
+    }
+    if (!originalDrawGetImage.__bcShitChipCollarHook) {
+      const wrappedDrawGetImage = function (source, ...args) {
+        return originalDrawGetImage.call(this, mapChipImage(source), ...args);
+      };
+      Object.defineProperty(wrappedDrawGetImage, "__bcShitChipCollarHook", { value: true });
+      DrawGetImage = wrappedDrawGetImage;
+    }
+
     // DrawAssetPreview constructs a game-hosted path internally. Replace that
     // renderer for this one asset so ChipIcon.png is passed directly to the
     // normal preview-box renderer; every other asset keeps the native renderer.
