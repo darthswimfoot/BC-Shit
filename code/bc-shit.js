@@ -3797,20 +3797,21 @@
         const groupDef = window.AssetFemale3DCG?.find(group => group?.Group === "ItemNeck");
         const group = window.AssetGroupGet?.("Female3DCG", "ItemNeck");
         const template = window.AssetGet?.("Female3DCG", "ItemNeck", "LeatherCollar");
-        // R134's image cache is a global lexical class, not a window property.
-        // Hook ImageCache.get so the game's cache is keyed by the CDN URL from
-        // the outset, before CachedImage starts any network request.
         let imageCacheClass;
         try { if (typeof ImageCache === "function") imageCacheClass = ImageCache; } catch {}
+        let previewRendererAvailable = false;
+        try {
+          previewRendererAvailable =
+            typeof DrawAssetPreview === "function" &&
+            typeof DrawPreviewBox === "function" &&
+            typeof CharacterAppearanceItemIsHidden === "function";
+        } catch {}
         if (groupDef && group && template?.Layer?.length &&
             typeof window.AssetAdd === "function" &&
             typeof window.InventoryItemCreate === "function" &&
             typeof imageCacheClass?.prototype?.get === "function" &&
-            typeof window.DrawImageResize === "function" &&
-            typeof DrawImageCache !== "undefined" &&
-            DrawImageCache?.cache instanceof Map &&
-            typeof CachedImage === "function") {
-          return { groupDef, group, template, imageCacheClass, drawImageCache: DrawImageCache };
+            previewRendererAvailable) {
+          return { groupDef, group, template, imageCacheClass };
         }
         await new Promise(resolve => setTimeout(resolve, 100));
       }
@@ -3818,82 +3819,51 @@
     };
 
     const game = await waitForGame();
-    if (!game) {
-      return;
-    }
+    if (!game) return;
 
     const mapChipImage = url => {
       if (typeof url !== "string") return url;
       const path = url.split("?")[0].toLowerCase();
       if (!path.includes(itemName.toLowerCase())) return url;
-      if (path.includes("/preview/")) return previewTextureUrl;
       if (path.includes("overlay")) return overlayTextureUrl;
       return mainTextureUrl;
     };
 
-    // R134's ImageCache ultimately loads image bytes through CommonFetch,
-    // which calls the page's fetch(Request). Redirect at that final boundary
-    // so the original game preview URL can never reach the network.
-    if (!window.__bcShitChipCollarFetchHook) {
-      const originalFetch = window.fetch;
-      window.fetch = function (input, init) {
-        const requestUrl = typeof input === "string" ? input
-          : input && typeof input.url === "string" ? input.url : "";
-        const mappedUrl = mapChipImage(requestUrl);
-        if (mappedUrl === requestUrl) {
-          return originalFetch.call(this, input, init);
+    // DrawAssetPreview constructs a game-hosted path internally. Replace that
+    // renderer for this one asset so ChipIcon.png is passed directly to the
+    // normal preview-box renderer; every other asset keeps the native renderer.
+    let originalDrawAssetPreview;
+    try { originalDrawAssetPreview = DrawAssetPreview; } catch {}
+    if (typeof originalDrawAssetPreview !== "function") {
+      throw new Error("The native asset preview renderer is unavailable.");
+    }
+    if (!originalDrawAssetPreview.__bcShitChipCollarHook) {
+      const wrappedDrawAssetPreview = function (X, Y, A, Options) {
+        if (!A || A.Name !== itemName || A.Group?.Family !== "Female3DCG") {
+          return originalDrawAssetPreview.call(this, X, Y, A, Options);
         }
-        if (typeof Request === "function" && input instanceof Request) {
-          return originalFetch.call(this, new Request(mappedUrl, input), init);
+        const {
+          C, Description, Background, Foreground, Vibrating, Border, Hover,
+          HoverBackground, Disabled, Icons, Width, Height
+        } = (Options || {});
+        let path = previewTextureUrl;
+        if (CharacterAppearanceItemIsHidden(A.Name, A.DynamicGroupName || A.Group.Name)) {
+          path = "Icons/HiddenItem.png";
         }
-        return originalFetch.call(this, mappedUrl, init);
+        const resolvedDescription = Description == null
+          ? (C ? A.DynamicDescription(C) : A.Description)
+          : Description;
+        return DrawPreviewBox(X, Y, path, resolvedDescription, {
+          Background, Foreground, Vibrating, Border, Hover, HoverBackground,
+          Disabled, Icons, Width, Height
+        });
       };
-      window.__bcShitChipCollarFetchHook = true;
+      Object.defineProperty(wrappedDrawAssetPreview, "__bcShitChipCollarHook", { value: true });
+      DrawAssetPreview = wrappedDrawAssetPreview;
     }
 
-    // Intercept the exact function called by DrawPreviewBox. This is the
-    // preview boundary itself, before DrawImageEx or either image cache sees
-    // the game's generated Assets/.../Preview/ChipCollar.png path.
-    let originalDrawImageResize;
-    try { if (typeof DrawImageResize === "function") originalDrawImageResize = DrawImageResize; } catch {}
-    if (originalDrawImageResize && !originalDrawImageResize.__bcShitChipCollarHook) {
-      const wrappedDrawImageResize = function (source, ...args) {
-        return originalDrawImageResize.call(this, mapChipImage(source), ...args);
-      };
-      Object.defineProperty(wrappedDrawImageResize, "__bcShitChipCollarHook", { value: true });
-      try { DrawImageResize = wrappedDrawImageResize; } catch {}
-    }
-
-    // R134's actual preview route is:
-    // DrawAssetPreview -> DrawPreviewBox -> DrawImageResize -> DrawImageEx -> DrawGetImage.
-    // DrawGetImage is a top-level function binding in Drawing.js; it is not
-    // guaranteed to be exposed as window.DrawGetImage. Replace that binding
-    // directly so the URL is redirected before DrawImageCache sees it.
-    let originalDrawGetImage;
-    try { if (typeof DrawGetImage === "function") originalDrawGetImage = DrawGetImage; } catch {}
-    if (originalDrawGetImage && !originalDrawGetImage.__bcShitChipCollarHook) {
-      const wrappedDrawGetImage = function (url, ...args) {
-        return originalDrawGetImage.call(this, mapChipImage(url), ...args);
-      };
-      Object.defineProperty(wrappedDrawGetImage, "__bcShitChipCollarHook", { value: true });
-      try { DrawGetImage = wrappedDrawGetImage; } catch {}
-    }
-
-    // Retain the cache-instance fallback for builds where DrawGetImage's
-    // binding is not reachable from the userscript's global environment.
-    let drawImageCache;
-    try { if (typeof DrawImageCache !== "undefined") drawImageCache = DrawImageCache; } catch {}
-    drawImageCache ||= window.DrawImageCache;
-    if (drawImageCache && typeof drawImageCache.get === "function" &&
-        !drawImageCache.__bcShitChipCollarGetHook) {
-      const originalDrawCacheGet = drawImageCache.get;
-      drawImageCache.get = function (url, ...args) {
-        return originalDrawCacheGet.call(this, mapChipImage(url), ...args);
-      };
-      Object.defineProperty(drawImageCache, "__bcShitChipCollarGetHook", { value: true });
-    }
-
-    // Keep the cache redirect for actual worn-item textures, which do use it.
+    // Worn textures still use the regular asset image cache. Redirect those
+    // requests only; preview rendering above no longer depends on cache hooks.
     const imageCachePrototype = game.imageCacheClass.prototype;
     if (!imageCachePrototype.__bcShitChipCollarGetHook) {
       const originalGet = imageCachePrototype.get;
@@ -3928,21 +3898,6 @@
     });
 
     const [mainSpriteImage, overlaySpriteImage, previewSpriteImage] = await Promise.all([mainTextureUrl, overlayTextureUrl, previewTextureUrl].map(preloadImage));
-
-    // Seed the real preview cache BEFORE AssetAdd. Registration can trigger
-    // an immediate draw, so seeding afterwards races the first preview load.
-    const previewCache = game.drawImageCache;
-    const seedPreviewCacheEntry = async key => {
-      const previous = previewCache.cache.get(key);
-      previous?.unload?.();
-      const cached = new CachedImage(previewCache, key);
-      cached.data = await createImageBitmap(previewSpriteImage, { premultiplyAlpha: "none" });
-      cached.state = CachedImageState.LOADED;
-      cached.lastUsed = typeof CommonTime === "function" ? CommonTime() : Date.now();
-      previewCache.cache.set(key, cached);
-      previewCache._imageStateDidChange(cached);
-    };
-    await seedPreviewCacheEntry("Assets/Female3DCG/ItemNeck/Preview/ChipCollar.png");
 
     const { groupDef, group, template } = game;
     const templateEntry = groupDef.Asset?.find(entry =>
