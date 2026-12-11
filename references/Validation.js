@@ -1,0 +1,1123 @@
+"use strict";
+
+// Regexes for lock combination numbers and passwords
+const ValidationCombinationNumberRegex = /^\d{4}$/;
+const ValidationPasswordRegex = /^[A-Z]{1,8}$/;
+const ValidationDefaultCombinationNumber = "0000";
+const ValidationDefaultPassword = "UNLOCK";
+const ValidationRemoveTimerToleranceMs = 5000;
+const ValidationNonModifiableLockProperties = /** @type {const} */ (["LockedBy", "LockMemberNumber", "LockMemberName", "LockMessage"]);
+const ValidationRestrictedLockProperties = /** @type {const} */ ([
+	"EnableRandomInput", "RemoveItem", "ShowTimer", "CombinationNumber", "Password", "Hint", "LockSet", "LockPickSeed",
+]);
+const ValidationTimerLockProperties = /** @type {const} */ (["MemberNumberList", "RemoveTimer"]);
+const ValidationAllLockProperties = /** @type {const} */ ([
+	...ValidationNonModifiableLockProperties,
+	...ValidationRestrictedLockProperties,
+	...ValidationTimerLockProperties,
+	"MemberNumberListKeys",
+]);
+const ValidationModifiableProperties = /** @type {const} */ ([
+	...ValidationAllLockProperties,
+	"Effect", "Expression", "ExpressionTimer",
+]);
+const ValidationScriptableProperties = /** @type {const} */ (["Hide", "HideItem", "UnHide", "Block"]);
+/** @type {Partial<Record<keyof ItemProperties, ScriptPermissionProperty>>} */
+const ValidationPropertyPermissions = {
+	Hide: "Hide",
+	HideItem: "Hide",
+	UnHide: "Hide",
+	Block: "Block",
+};
+
+/**
+ * Creates the appearance update parameters used to validate an appearance diff, based on the provided target character
+ * and the source character's member number.
+ * @param {Character} C - The target character (to whom the appearance update is being applied)
+ * @param {number} sourceMemberNumber - The member number of the source player (the person that sent the update)
+ * @returns {AppearanceUpdateParameters} - Appearance update parameters used based on the relationship between the
+ * target and source characters
+ */
+function ValidationCreateDiffParams(C, sourceMemberNumber) {
+	// NPCs have no member number, and the only thing loading them is the private room on unpacking
+	const fromSelf = sourceMemberNumber === C.MemberNumber || (C.IsNpc() && sourceMemberNumber === -1);
+	const fromOwner = C.IsOwnedByMemberNumber(sourceMemberNumber) || fromSelf;
+	const fromFamily = C.IsInFamilyOfMemberNumber(sourceMemberNumber);
+	const loverNumbers = CharacterGetLoversNumbers(C);
+	let fromLover = loverNumbers.includes(sourceMemberNumber) || fromSelf;
+	// An update from the player's owner is counted as being from a lover if lover locks aren't blocked by a lover rule
+	if (fromOwner && !fromLover) {
+		let ownerCanUseLoverLocks = true;
+		if (C.IsPlayer() && LogQuery("BlockLoverLockOwner", "LoverRule")) {
+			ownerCanUseLoverLocks = false;
+		}
+		fromLover = ownerCanUseLoverLocks;
+	}
+	// We can't know the details about other peoples' friendlist/whitelist, so assume an update is safe - their
+	// validation will correct it if not.
+	const fromFriend = C.IsPlayer() ? C.FriendList.includes(sourceMemberNumber) : true;
+	const fromWhitelist = C.IsPlayer() ? C.HasOnWhitelist(sourceMemberNumber) : true;
+
+	const permissions = /** @type {ScriptPermissionLevel[]} */([
+		fromSelf && ScriptPermissionLevel.SELF,
+		fromOwner && !fromSelf && ScriptPermissionLevel.OWNER,
+		fromLover && !fromOwner && !fromSelf && ScriptPermissionLevel.LOVERS,
+		fromFriend && ScriptPermissionLevel.FRIENDS,
+		fromWhitelist && ScriptPermissionLevel.WHITELIST,
+		ScriptPermissionLevel.PUBLIC,
+	].filter(Boolean));
+
+	return { C, fromSelf, fromOwner, fromLover, fromFamily, permissions, sourceMemberNumber };
+}
+
+/**
+ * Resolves an appearance diff based on the previous item, new item, and the appearance update parameters provided.
+ * Returns an {@link ItemDiffResolution} object containing the final appearance item and a valid flag indicating
+ * whether or not the new item had to be modified/rolled back.
+ * @param {AssetGroupName} groupName - The name of the group for the appearance diff
+ * @param {Item|null} previousItem - The previous item that the target character had equipped (or null if none)
+ * @param {Item|null} newItem - The new item to equip (may be identical to the previous item, or null if removing)
+ * @param {AppearanceUpdateParameters} params - The appearance update parameters that apply to the diff
+ * @param {boolean} unknownAsset - Whether the incoming item is from an asset we're missing
+ * @returns {ItemDiffResolution} - The diff resolution - a wrapper object containing the final item and a flag
+ * indicating whether or not the change was valid.
+ */
+function ValidationResolveAppearanceDiff(groupName, previousItem, newItem, params, unknownAsset) {
+	/** @type {ItemDiffResolution} */
+	let result;
+	if (!previousItem && !newItem) {
+		result = { item: previousItem, valid: !unknownAsset };
+	} else if (groupName === "ItemScript") {
+		result = ValidationResolveScriptDiff(previousItem, newItem, params);
+	} else if (newItem && !previousItem) {
+		result = ValidationResolveAddDiff(newItem, params);
+	} else if (!newItem && previousItem) {
+		result = ValidationResolveRemoveDiff(previousItem, params);
+	} else if (newItem && previousItem && previousItem.Asset === newItem.Asset) {
+		result = ValidationResolveModifyDiff(previousItem, newItem, params);
+	} else if (newItem && previousItem) {
+		result = ValidationResolveSwapDiff(previousItem, newItem, params);
+	} else {
+		result = { item: null, valid: false };
+	}
+	let { item, valid } = result;
+	// If the diff has resolved to an item, sanitize its properties
+	if (item) valid = !ValidationSanitizeProperties(params.C, item) && valid;
+	return { item, valid };
+}
+
+/**
+ * Check whether newArray is different from oldArray.
+ * @template T
+ * @param {T[]} oldArray
+ * @param {T[]} newArray
+ * @returns {boolean}
+ */
+function ValidationHasArrayPropertyBeenModified(oldArray, newArray) {
+	if (!oldArray && !newArray) {
+		return false;
+	} else if (Array.isArray(oldArray) && Array.isArray(newArray) && CommonArraysEqual(oldArray, newArray, true)) {
+		return false;
+	}
+	return true;
+}
+
+/**
+ * Resolves an appearance diff for the ItemScript group. This group has special rules and permissions which don't
+ * necessarily apply to or behave like other groups.
+ * @param {Item|null} previousItem - The previous item in the group
+ * @param {Item|null} newItem - The new item in the group
+ * @param {AppearanceUpdateParameters} params - The appearance update parameters that apply to the diff
+ * @returns {ItemDiffResolution} - The diff resolution
+ */
+function ValidationResolveScriptDiff(previousItem, newItem, {C, permissions, sourceMemberNumber}) {
+	let valid = true;
+
+	/** @type {Record<ScriptPermissionProperty, boolean>} */
+	const propertyPermissions = {
+		Block: ValidationHasSomeScriptPermission(C, "Block", permissions),
+		Hide: ValidationHasSomeScriptPermission(C, "Hide", permissions),
+	};
+
+	const previousProperty = (previousItem && previousItem.Property) ?? {};
+	const newProperty = (newItem && newItem.Property) || {};
+	/** @type {ItemProperties} */
+	const sanitizedProperty = {};
+
+	/** @type {(keyof ItemProperties)[]} */
+	const unpermittedPropertyModifications = [];
+
+	// Check for property modifications that are not permitted
+	if (!propertyPermissions.Hide && ValidationHasArrayPropertyBeenModified(previousProperty.Hide ?? [], newProperty.Hide ?? [])) {
+		unpermittedPropertyModifications.push("Hide");
+	}
+	if (!propertyPermissions.Hide && ValidationHasArrayPropertyBeenModified(previousProperty.UnHide ?? [], newProperty.UnHide ?? [])) {
+		unpermittedPropertyModifications.push("UnHide");
+	}
+	if (!propertyPermissions.Hide && ValidationHasArrayPropertyBeenModified(previousProperty.HideItem ?? [], newProperty.HideItem ?? [])) {
+		unpermittedPropertyModifications.push("HideItem");
+	}
+	if (!propertyPermissions.Block && ValidationHasArrayPropertyBeenModified(previousProperty.Block ?? [], newProperty.Block ?? [])) {
+		unpermittedPropertyModifications.push("Block");
+	}
+
+	let item = newItem;
+	CommonAssign(sanitizedProperty, newProperty);
+	const propertyNames = CommonKeys(sanitizedProperty);
+
+	// Strip out any invalid properties
+	for (const propertyName of propertyNames) {
+		if (!ValidationScriptableProperties.includes(propertyName)) {
+			console.error(`Stripping invalid scripted property: ${propertyName}`);
+			valid = false;
+			delete sanitizedProperty[propertyName];
+		}
+	}
+
+	if (unpermittedPropertyModifications.length > 0) {
+		// If there were unpermitted property modifications...
+		valid = false;
+		console.error(`Reverting invalid changes to scripted properties: ${JSON.stringify(unpermittedPropertyModifications)}`);
+
+		if (Object.keys(sanitizedProperty).length === unpermittedPropertyModifications.length) {
+			// If all remaining property changes are not permitted, we can revert the whole change
+			item = previousItem;
+		} else {
+			// Otherwise if there were unpermitted property modifications, revert them
+			for (const propertyName of unpermittedPropertyModifications) {
+				/** @type {Unknown<ItemProperties>} */(sanitizedProperty)[propertyName] = previousProperty[propertyName];
+			}
+			const scriptItem = InventoryItemCreate(C, "ItemScript", "Script");
+			if (scriptItem) {
+				item = CommonAssign(scriptItem, {Property: sanitizedProperty});
+			}
+		}
+	}
+
+	// Special case: if the player does not have permission to modify a property, then delete that property
+	if (permissions.includes(ScriptPermissionLevel.SELF)) {
+		for (const propertyName of ValidationScriptableProperties) {
+			const propertyPermission = ValidationPropertyPermissions[propertyName];
+			if (sanitizedProperty[propertyName]?.length && propertyPermission && !ValidationHasScriptPermission(C, propertyPermission, ScriptPermissionLevel.SELF)) {
+				delete sanitizedProperty[propertyName];
+				valid = false;
+			}
+		}
+	}
+
+	// If the change is invalid and we haven't had to revert or recreate the item completely, assign the sanitized
+	// properties to the item.
+	if (item && item === newItem && !valid) {
+		item.Property = sanitizedProperty;
+	}
+
+	return { item, valid };
+}
+
+/**
+ * Resolves an appearance diff where an item is being added (i.e. there was no previous item in the asset group). Add
+ * diffs are handled as the composite of two operations: item addition, followed by property modification. First we
+ * check whether the base item can be added, and then we check that any added properties are permitted.
+ * @param {Item} newItem - The new item to equip
+ * @param {AppearanceUpdateParameters} params - The appearance update parameters that apply to the diff
+ * @returns {ItemDiffResolution} - The diff resolution - a wrapper object containing the final item and a flag
+ * indicating whether or not the change was valid.
+ */
+function ValidationResolveAddDiff(newItem, params) {
+	const canAdd = ValidationCanAddItem(newItem, params);
+	if (!canAdd) {
+		console.error(`Invalid addition of ${ValidationItemWarningMessage(newItem, params)}`);
+		return { item: null, valid: false };
+	}
+	const itemWithoutProperties = AppearanceItem.fromAsset(newItem.Asset, { color: newItem.Color, difficulty: newItem.Difficulty });
+	return ValidationResolveModifyDiff(itemWithoutProperties, newItem, params);
+}
+
+/**
+ * Resolves an appearance diff where an item is being removed (i.e. there was previously an item in the asset group, but
+ * it is being removed)
+ * @param {Item} previousItem - The previous item to remove
+ * @param {AppearanceUpdateParameters} params - The appearance update parameters that apply to the diff
+ * @param {boolean} [isSwap] - Whether or not the removal is part of an item swap operation. This will allow certain
+ * items which cannot normally be removed (e.g. items with `AllowNone: false`) to be removed
+ * @returns {ItemDiffResolution} - The diff resolution - a wrapper object containing the final item and a flag
+ * indicating whether or not the change was valid.
+ */
+function ValidationResolveRemoveDiff(previousItem, params, isSwap=false) {
+	const canRemove = ValidationCanRemoveItem(previousItem, params, isSwap);
+	if (!canRemove) {
+		console.error(`Invalid removal of ${ValidationItemWarningMessage(previousItem, params)}`);
+	}
+	return {
+		item: canRemove ? null : previousItem,
+		valid: canRemove,
+	};
+}
+
+/**
+ * Resolves an appearance diff where an item is being swapped (i.e. there was an item previously in the asset group, but
+ * the new item uses a different asset to the previous item). Swap diffs are handled as the composite of three
+ * operations: item removal, item addition, and then property modification. First we check whether the previous item
+ * can be removed, then whether the new item can be added, and finally we check that any added properties are permitted.
+ * @param {Item} previousItem - The previous item to remove
+ * @param {Item} newItem - The new item to add
+ * @param {AppearanceUpdateParameters} params - The appearance update parameters that apply to the diff
+ * @returns {ItemDiffResolution} - The diff resolution - a wrapper object containing the final item and a flag
+ * indicating whether or not the change was valid.
+ */
+function ValidationResolveSwapDiff(previousItem, newItem, params) {
+	// First, attempt to remove the previous item
+	let result = ValidationResolveRemoveDiff(previousItem, params, true);
+	// If the removal result was valid, attempt to add the new item
+	if (result.valid) result = ValidationResolveAddDiff(newItem, params);
+	// If the result is valid, return it
+	if (result.valid) return result;
+	// Otherwise, return the previous item and an invalid status
+	else return { item: previousItem, valid: false };
+}
+
+/**
+ * Resolves an appearance diff where an item is being modified (i.e. there was an item previously in the asset group,
+ * and the new item uses the same asset as the previous item). The function primarily validates modifications to locked
+ * items
+ * @param {Item} previousItem - The previous item to remove
+ * @param {Item} newItem - The new item to add
+ * @param {AppearanceUpdateParameters} params - The appearance update parameters that apply to the diff
+ * @returns {ItemDiffResolution} - The diff resolution - a wrapper object containing the final item and a flag
+ * indicating whether or not the change was valid.
+ */
+function ValidationResolveModifyDiff(previousItem, newItem, params) {
+	const { C, fromSelf, sourceMemberNumber } = params;
+
+	// If the update is coming from ourself, it's always permitted
+	if (fromSelf) return { item: newItem, valid: true };
+
+	const asset = previousItem.Asset;
+	const group = asset.Group;
+	const previousProperty = previousItem.Property || {};
+	/** @type {ItemProperties} */
+	const newProperty = newItem.Property = newItem.Property || {};
+	let itemBlocked = ValidationIsItemBlockedOrLimited(C, sourceMemberNumber, group.Name, asset.Name);
+	if (CommonIsObject(newProperty.TypeRecord)) {
+		const TypeList = Object.entries(newProperty.TypeRecord).map(([i, j]) => `${i}${j}`);
+		itemBlocked = itemBlocked || TypeList.some((t) => ValidationIsItemBlockedOrLimited(C, sourceMemberNumber, group.Name, asset.Name, t));
+	} else {
+		itemBlocked = itemBlocked || ValidationIsItemBlockedOrLimited(C, sourceMemberNumber, group.Name, asset.Name);
+	}
+
+	// If the type has changed and the new type is blocked/limited for the target character, prevent modifications
+	if (!CommonObjectEqual(newProperty.TypeRecord, previousProperty.TypeRecord) && itemBlocked) {
+		return { item: previousItem, valid: false };
+	}
+
+	let valid = ValidationResolveLockModification(previousItem, newItem, params, itemBlocked);
+
+	const lock = InventoryGetLock(previousItem);
+	if (lock && !ValidationIsLockChangePermitted(lock, params) && !CommonDeepEqual(previousItem.Craft ?? null, newItem.Craft ?? null)) {
+		console.error(`Invalid modification of craft ${ValidationItemWarningMessage(previousItem, params)}`);
+		newItem.Craft = previousItem.Craft;
+		valid = false;
+	}
+
+	// If the source wouldn't usually be able to add the item, ensure that some properties are not modified
+	if (!ValidationCanAddItem(newItem, params)) {
+		const warningSuffix = ValidationItemWarningMessage(previousItem, params);
+		// Block changing the color of non-clothing appearance items/cosplay items if the target does not permit that
+		if (!CommonColorsEqual(newItem.Color, previousItem.Color)) {
+			console.error(`Invalid modification of color for item ${warningSuffix}`);
+			newItem.Color = previousItem.Color;
+			valid = false;
+		}
+
+		// Block changing the base difficulty of non-clothing appearance items/cosplay items
+		if (newItem.Difficulty !== previousItem.Difficulty) {
+			console.error(`Invalid modification of difficulty for item ${warningSuffix}`);
+			newItem.Difficulty = previousItem.Difficulty;
+			valid = false;
+		}
+
+		// Block changing properties, but exclude modifiable and lock-related properties, as they get handled separately
+		const previousKeys = CommonKeys(previousProperty)
+			.filter(key => !ValidationModifiableProperties.includes(key));
+		const newKeys = CommonKeys(newProperty).filter(key => !ValidationModifiableProperties.includes(key));
+
+		previousKeys.forEach(key => {
+			valid = !ValidationCopyProperty(previousProperty, newProperty, key) && valid;
+		});
+		newKeys.forEach((key) => {
+			if (!previousKeys.includes(key)) {
+				console.error(`Invalid modification of property "${key}" for item ${warningSuffix}`);
+				valid = false;
+				delete newProperty[key];
+			}
+		});
+	}
+
+	return { item: newItem, valid };
+}
+
+/**
+ * Resolves modifications to an item's lock properties and returns a boolean to indicate whether or not the
+ * modifications were valid.
+ * @param {Item} previousItem - The previous item to remove
+ * @param {Item} newItem - The new item to add
+ * @param {AppearanceUpdateParameters} params - The appearance update parameters that apply to the diff
+ * @param {boolean} itemBlocked - Whether or not the item is blocked or limited for the source player
+ * @returns {boolean} - true if the lock modifications (if any) were valid, false otherwise
+ */
+function ValidationResolveLockModification(previousItem, newItem, params, itemBlocked) {
+	const { C, sourceMemberNumber } = params;
+
+	const previousProperty = previousItem.Property || {};
+	/** @type {ItemProperties} */
+	const newProperty = newItem.Property = newItem.Property || {};
+
+	const previousLock = InventoryGetLock(previousItem);
+	const newLock = InventoryGetLock(newItem);
+	const notLocked = !previousLock && !newLock;
+
+	if (notLocked || !ValidationLockWasModified(previousProperty, newProperty)) {
+		return true;
+	}
+
+	const lockSwapped = !!newLock && !!previousLock && newLock.Asset.Name !== previousLock.Asset.Name;
+	const lockModified = !!newLock && !!previousLock && !lockSwapped;
+	const lockRemoved = lockSwapped || (!newLock && !!previousLock);
+	const lockAdded = lockSwapped || (!!newLock && !previousLock);
+	const newLockBlocked = !!newLock && ValidationIsItemBlockedOrLimited(
+		C, sourceMemberNumber, newLock.Asset.Group.Name, newLock.Asset.Name,
+	);
+
+	const lockChangeInvalid = (lockRemoved && !ValidationIsLockChangePermitted(previousLock, params, true)) ||
+		(lockAdded && !ValidationIsLockChangePermitted(newLock, params)) ||
+		((lockAdded || lockModified || lockSwapped) && (newLockBlocked || itemBlocked))||
+		(lockModified && previousProperty.Effect?.includes("Lock") && !newProperty.Effect?.includes("Lock"));
+
+	if (lockChangeInvalid) {
+		if (previousLock) {
+			// If there was a lock previously, reapply the old lock
+			if (lockRemoved) {
+				console.error(`Invalid removal of lock ${ValidationItemWarningMessage(previousLock, params)}`);
+			} else if (lockSwapped) {
+				console.error(`Invalid addition of lock ${ValidationItemWarningMessage(newLock, params)}`);
+			} else if (newLock) {
+				console.error(`Invalid modification of lock ${ValidationItemWarningMessage(newLock, params)}`);
+			}
+			const { LockMemberNumber, LockMemberName } = previousProperty;
+			InventoryLock(C, newItem, previousLock, null, false);
+			previousProperty.LockMemberNumber = LockMemberNumber;
+			previousProperty.LockMemberName = LockMemberName;
+			ValidationCloneLock(previousProperty, newProperty);
+			return false;
+		} else if (newLock) {
+			// Otherwise, delete any lock
+			console.error(`Invalid addition of lock ${ValidationItemWarningMessage(newLock, params)}`);
+			return !ValidationDeleteLock(newItem.Property);
+		}
+	} else if (lockModified) {
+		// If the lock has been modified, then ensure lock properties don't change (except where they should be able to)
+		const hasLockPermissions = ValidationIsLockChangePermitted(previousLock, params) && !newLockBlocked;
+		return !ValidationRollbackInvalidLockProperties(previousProperty, newProperty, hasLockPermissions);
+	}
+
+	// If there are no other issues, the change is valid
+	return true;
+}
+
+/**
+ * Determines whether or not a lock was modified on an item from its previous and new property values
+ * @param {ItemProperties} previousProperty - The previous item property
+ * @param {ItemProperties} newProperty - The new item property
+ * @returns {boolean} - true if the item's lock was modified (added/removed/swapped/modified), false otherwise
+ */
+function ValidationLockWasModified(previousProperty, newProperty) {
+	return previousProperty.LockedBy !== newProperty.LockedBy ||
+	    previousProperty.Effect?.includes("Lock") !== newProperty.Effect?.includes("Lock") ||
+		ValidationAllLockProperties.some((key) => !CommonDeepEqual(previousProperty[key], newProperty[key]));
+}
+
+/**
+ * Returns a commonly used warning message indicating that an invalid change to an item was made, along with the target
+ * and source characters' member numbers.
+ * @param {Item} item - The item being modified
+ * @param {AppearanceUpdateParameters} params - The appearance update parameters that apply to the diff
+ * @returns {string} - The warning message
+ */
+function ValidationItemWarningMessage(item, { C, sourceMemberNumber }) {
+	const assetName = [item.Asset.Group.Name, item.Asset.Name || "<untitled>"].filter(Boolean).join("/");
+	const onChar = C.IsNpc() ? `NPC ${C.Name}` : `character ${C.Name} (${C.MemberNumber})`;
+	const byChar = sourceMemberNumber ? `member number ${sourceMemberNumber}` : `Player (${Player.MemberNumber})`;
+	return `"${assetName}" on ${onChar} by ${byChar} blocked`;
+}
+
+/**
+ * Determines whether or not a lock can be modified based on the lock object and the provided appearance update
+ * parameters.
+ * @param {Item} lock - The lock object that is being checked, as returned by {@link InventoryGetLock}
+ * @param {AppearanceUpdateParameters} params - The appearance update parameters that apply to the diff
+ * @param {boolean} [remove] - Whether the lock change is a removal
+ * @returns {boolean} - TRUE if the lock can be modified, FALSE otherwise
+ */
+function ValidationIsLockChangePermitted(lock, { C, fromOwner, fromLover, fromFamily }, remove = false) {
+	if (!lock) return true;
+	if (lock.Asset.OwnerOnly && !fromOwner) return false;
+	if (lock.Asset.LoverOnly) {
+		// Owners can always remove lover locks, regardless of lover rules
+		if (remove && fromOwner) return true;
+		else return fromLover;
+	}
+	if (lock.Asset.FamilyOnly) {
+		// Owners can always remove family locks, regardless of rules
+		if (remove && fromOwner) return true;
+		else return fromFamily;
+	}
+	return true;
+}
+
+/**
+ * Copies an item's lock-related properties from one Property object to another based on whether or not the source
+ * character has permissions to modify the lock. Rolls back any invalid changes to their previous values.
+ * @param {ItemProperties} sourceProperty - The original Property object on the item
+ * @param {ItemProperties} targetProperty - The Property object on the modified item
+ * @param {boolean} hasLockPermissions - Whether or not the source character of the appearance change has permission to
+ * modify the lock (as determined by {@link ValidationIsLockChangePermitted})
+ * @returns {boolean} - TRUE if the target Property object was modified as a result of copying (indicating that there
+ * were invalid changes to the lock), FALSE otherwise
+ */
+function ValidationRollbackInvalidLockProperties(sourceProperty, targetProperty, hasLockPermissions) {
+	let changed = false;
+	/** @type {Record<string, (keyof ItemProperties)[]>} */
+	const validation = {
+		"non-modifiable": ValidationNonModifiableLockProperties.filter(key => ValidationCopyProperty(sourceProperty, targetProperty, key)),
+		restricted: !hasLockPermissions ? ValidationRestrictedLockProperties.filter(key => ValidationCopyProperty(sourceProperty, targetProperty, key)) : [],
+		"timer-only": !hasLockPermissions && !targetProperty.EnableRandomInput ? ValidationTimerLockProperties.filter(key => ValidationCopyProperty(sourceProperty, targetProperty, key)) : [],
+	};
+	for (const [name, propNames] of Object.entries(validation)) {
+		if (propNames.length) {
+			changed = true;
+			console.error(`Invalid lock modification; reverting ${name} lock property alterations: ${JSON.stringify(propNames.sort())}`);
+		}
+	}
+	return changed;
+}
+
+/**
+ * Clones all lock properties from one Property object to another.
+ * @param {ItemProperties} sourceProperty - The property object to clone properties from
+ * @param {ItemProperties} targetProperty - The property object to clone properties to
+ * @returns {void} - Nothing
+ */
+function ValidationCloneLock(sourceProperty, targetProperty) {
+	for (const key of ValidationAllLockProperties) {
+		/** @type {Unknown<ItemProperties>} */(targetProperty)[key] = sourceProperty[key];
+	}
+}
+
+/**
+ * Copies the value of a single property key from a source Property object to a target Property object.
+ * @param {ItemProperties} sourceProperty - The original Property object on the item
+ * @param {ItemProperties} targetProperty - The Property object on the modified item
+ * @param {keyof ItemProperties} key - The property key whose value to copy
+ * @returns {boolean} - TRUE if the target Property object was modified as a result of copying (indicating that there
+ * were invalid changes to the property), FALSE otherwise
+ */
+function ValidationCopyProperty(sourceProperty, targetProperty, key) {
+	if (sourceProperty[key] != null && !CommonDeepEqual(targetProperty[key], sourceProperty[key])) {
+		/** @type {Unknown<ItemProperties>} */(targetProperty)[key] = sourceProperty[key];
+		return true;
+	}
+	return false;
+}
+
+/**
+ * Determines whether an item can be added to the target character, based on the provided appearance update parameters.
+ * Note that the item's properties are not taken into account at this stage - this merely checks whether the basic item
+ * can be added.
+ * @param {Item} newItem - The new item to add
+ * @param {AppearanceUpdateParameters} params - The appearance update parameters that apply to the diff
+ * @returns {boolean} - TRUE if the new item can be equipped based on the appearance update parameters, FALSE otherwise
+ */
+function ValidationCanAddItem(newItem, params) {
+	const {C, fromSelf, sourceMemberNumber} = params;
+
+	// If the update is coming from ourself, it's always permitted
+	if (fromSelf) return true;
+
+	const asset = newItem.Asset;
+
+	// If the item is blocked/limited and the source doesn't have the correct permission, prevent it from being added
+	/** @type {string[]} */
+	let typeList = [];
+	if (newItem.Property && newItem.Property.TypeRecord) {
+		typeList = Object.entries(newItem.Property.TypeRecord).map(([i, j]) => `${i}${j}`);
+	}
+	const itemBlocked = (
+		ValidationIsItemBlockedOrLimited(C, sourceMemberNumber, asset.Group.Name, asset.Name)
+		|| typeList.some(t => ValidationIsItemBlockedOrLimited(C, sourceMemberNumber, asset.Group.Name, asset.Name, t))
+	);
+	if (itemBlocked && OnlineGameAllowBlockItems()) return false;
+
+	// Fall back to common item add/remove validation
+	return ValidationCanAddOrRemoveItem(newItem, params);
+}
+
+/**
+ * Determines whether the character described by the `sourceMemberNumber` parameter is permitted to add a given asset to
+ * the target character `C`, based on the asset's group name, asset name and type (if applicable). This only checks
+ * against the target character's limited and blocked item lists, not their global item permissions.
+ * @param {Character} C - The target character
+ * @param {number} sourceMemberNumber - The member number of the source character
+ * @param {AssetGroupName} groupName - The name of the asset group for the intended item
+ * @param {AssetName} assetName - The asset name of the intended item
+ * @param {string|null} [type] - The type of the intended item
+ * @returns {boolean} - TRUE if the character with the provided source member number is _not_ allowed to equip the
+ * described asset on the target character, FALSE otherwise.
+ */
+function ValidationIsItemBlockedOrLimited(C, sourceMemberNumber, groupName, assetName, type) {
+	if (C.MemberNumber === sourceMemberNumber) return false;
+	if (InventoryIsPermissionBlocked(C, assetName, groupName, type)) return true;
+	if (!InventoryIsPermissionLimited(C, assetName, groupName, type)) return false;
+	if (C.IsLoverOfMemberNumber(sourceMemberNumber) || C.IsOwnedByMemberNumber(sourceMemberNumber)) return false;
+	// The item is limited so if the source is on their whitelist, it's permitted
+	if (C.HasOnWhitelist(sourceMemberNumber)) return false;
+	// Otherwise, the item is limited, and the source doesn't have permission
+	return true;
+}
+
+/**
+ * Determines whether an item can be removed from the target character, based on the provided appearance update
+ * parameters.
+ * @param {Item} previousItem - The item to remove
+ * @param {AppearanceUpdateParameters} params - The appearance update parameters that apply to the diff
+ * @param {boolean} isSwap - Whether or not the removal is part of a swap, which allows temporary removal of items with
+ * `AllowNone: false`.
+ * @returns {boolean} - TRUE if the item can be removed based on the appearance update parameters, FALSE otherwise
+ */
+function ValidationCanRemoveItem(previousItem, params, isSwap) {
+	// If we're not swapping, and the asset group can't be empty, always block removal
+	if (!previousItem.Asset.Group.AllowNone && !isSwap) return false;
+
+	const {fromSelf, fromOwner, fromLover, fromFamily} = params;
+
+	// If the update is coming from ourself, it's always permitted
+	if (fromSelf) return true;
+
+	const lock = InventoryGetLock(previousItem);
+
+	// If the previous item has AllowRemoveExclusive, allow owner/lover/family-only items to be removed if they're not locked
+	if (previousItem.Asset.AllowRemoveExclusive) {
+		if (InventoryOwnerOnlyItem(previousItem) && (!lock || !lock.Asset.OwnerOnly)) return true;
+		else if (InventoryLoverOnlyItem(previousItem) && (!lock || !lock.Asset.LoverOnly)) return true;
+		else if (InventoryFamilyOnlyItem(previousItem) && (!lock || !lock.Asset.FamilyOnly)) return true;
+	}
+
+	// Owners can always remove lover locks, regardless of lover rules
+	if (lock && lock.Asset.LoverOnly && fromOwner) return true;
+
+	// Only owners/lovers can remove lover locks
+	if (lock && lock.Asset.LoverOnly && !fromLover && !fromOwner) return false;
+
+	// Only owners/lovers can remove lover locks
+	if (lock && lock.Asset.FamilyOnly && !fromLover && !fromOwner && !fromFamily) return false;
+
+	// Only owners can remove owner locks
+	if (lock && lock.Asset.OwnerOnly && !fromOwner) return false;
+
+	// Fall back to common item add/remove validation
+	return ValidationCanAddOrRemoveItem(previousItem, params);
+}
+
+/**
+ * Determines whether an item can be added or removed from the target character, based on the provided appearance update
+ * parameters.
+ * @param {Item} item - The item to add or remove
+ * @param {AppearanceUpdateParameters} params - The appearance update parameters that apply to the diff
+ * @returns {boolean} - TRUE if the item can be added or removed based on the appearance update parameters, FALSE
+ * otherwise
+ */
+function ValidationCanAddOrRemoveItem(item, { C, fromOwner, fromLover, fromFamily }) {
+	const asset = item.Asset;
+
+	// If the target does not permit full appearance modification, block changing non-clothing appearance items
+	const blockFullWardrobeAccess = !(C.OnlineSharedSettings && C.OnlineSharedSettings.AllowFullWardrobeAccess);
+	if (blockFullWardrobeAccess && asset.Group.Category === "Appearance" && !asset.Group.Clothing) return false;
+
+	// If changing cosplay items is blocked and we're adding/removing a cosplay item, block it
+	const blockBodyCosplay = C.OnlineSharedSettings && C.OnlineSharedSettings.BlockBodyCosplay;
+	if (blockBodyCosplay && InventoryGetItemProperty(item, "BodyCosplay", true)) return false;
+
+	// If the item is owner only, only the owner can add/remove it
+	if (asset.OwnerOnly) return fromOwner;
+
+	// If the item is lover only, only a lover/owner can add/remove it
+	if (asset.LoverOnly) return fromLover;
+
+	// If the item is lover only, only a lover/owner can add/remove it
+	if (asset.FamilyOnly) return fromFamily;
+
+	// If the asset does not have the Enable flag, it can't be added/removed
+	if (!asset.Enable) return false;
+
+	// Otherwise, the item can be added/removed
+	return true;
+}
+
+/**
+ * Sanitizes the properties on an appearance item to ensure that no invalid properties are present. This removes invalid
+ * locks, strips invalid values, and ensures property values are within the constraints defined by an item.
+ * @param {Character} C - The character on whom the item is equipped
+ * @param {Item} item - The appearance item to sanitize
+ * @returns {boolean} - TRUE if the item was modified as part of the sanitization process (indicating that invalid
+ * properties were present), FALSE otherwise
+ */
+function ValidationSanitizeProperties(C, item) {
+	// If the character is an NPC, no validation is needed
+	if (C.IsNpc()) return false;
+
+	const asset = item.Asset;
+
+	// Ensure that extended items always have properties set
+	let changed = false;
+	if (item.Asset.Extended) {
+		changed = ExtendedItemInit(C, item, false, false, true);
+	} else {
+		const { status, errorDescriptions, value: properties } = ItemPropertiesValidate(item.Property, asset, { C });
+		item.Property = properties;
+		if (status !== "ok") {
+			changed = true;
+			console.error(
+				`Sanitizing invalid '${C.Name}' (${C.MemberNumber ?? C.Type}) '${asset.Group.Name}/${asset.Name}' item properties: error status '${status}'`,
+				`\n${JSON.stringify(errorDescriptions, undefined, 4)}`,
+			);
+		}
+	}
+
+	const property = item.Property;
+
+	// Sanitize various properties
+	changed = ValidationSanitizeLock(C, item) || changed;
+	changed = ValidationSanitizeColor(item) || changed;
+
+	// Clamp item opacity within the allowed range
+	if (CommonIsFinite(property.Opacity)) {
+		const minOpacity = Math.min(...asset.Layer.map(l => l.MinOpacity));
+		const maxOpacity = Math.max(...asset.Layer.map(l => l.MaxOpacity));
+		const clampedOpacity = CommonClamp(property.Opacity, minOpacity, maxOpacity);
+		if (property.Opacity !== clampedOpacity) {
+			property.Opacity = clampedOpacity;
+			changed = true;
+		}
+	} else if (CommonIsArray(property.Opacity)) {
+		for (const [idx, opacity] of property.Opacity.entries()) {
+			const layer = asset.Layer[idx];
+			if (!layer) continue;
+			const clampedOpacity = CommonClamp(opacity, layer.MinOpacity, layer.MaxOpacity);
+			if (property.Opacity[idx] !== clampedOpacity) {
+				property.Opacity[idx] = clampedOpacity;
+				changed = true;
+			}
+		}
+	}
+
+	// Remove invalid properties from non-typed items
+	if (!asset.Extended) {
+		/** @type {const} */ (["SetPose", "Difficulty", "SelfUnlock", "Hide"]).forEach(P => {
+			if (property[P] != null) {
+				console.error(`Removing invalid property "${P}" from ${asset.Name}`);
+				delete property[P];
+				changed = true;
+			}
+		});
+	}
+
+	if (item.Craft) {
+		const craftState = CraftingValidate(item.Craft, item.Asset, false, false, true);
+		switch (craftState) {
+			case CraftingStatusType.CRITICAL_ERROR:
+				delete item.Craft;
+				changed = true;
+				break;
+			case CraftingStatusType.ERROR:
+				changed = true;
+				break;
+		}
+	}
+
+	return changed;
+}
+
+/**
+ * Sanitize the `Color` array on the item, converting the old `undefined | string | string[]` format to `string[]` if so required
+ * @param {Item} item - The item whose `Color` should be sanitized
+ * @returns {boolean} - TRUE if the item's `Color` was modified as part of the sanitization process
+ * (indicating it was not a valid string array), FALSE otherwise
+ */
+function ValidationSanitizeColor(item) {
+	const color = ServerParseColor(item.Asset, item.Color, item.Asset.Group.ColorSchema);
+	const changed = !CommonColorsEqual(color, item.Color);
+	if (changed) {
+		item.Color = color;
+	}
+	return changed;
+}
+
+/**
+ * Sanitizes an item's lock properties, if present. This ensures that any lock on the item is valid, and removes or
+ * corrects invalid properties.
+ * @param {Character} C - The character on whom the item is equipped
+ * @param {Item} item - The item whose lock properties should be sanitized
+ * @returns {boolean} - TRUE if the item's properties were modified as part of the sanitization process (indicating the
+ * lock was not valid), FALSE otherwise
+ */
+function ValidationSanitizeLock(C, item) {
+	// NOTE: `ItemPropertiesValidate()` takes care of single-property validation of lock properties where possible;
+	// i.e. those that can be validated reasonably without any inter-property dependencies (like how the validity of the
+	// `"Lock"` effect can depend on `TypeRecord`)
+
+	const property = (item.Property ??= {});
+	// If there is no lock effect present, strip out any lock-related properties
+	if (!Array.isArray(property.Effect) || !property.Effect.includes("Lock")) return ValidationDeleteLock(property);
+
+	const lock = InventoryGetLock(item);
+
+	if (!lock && item.Asset.Effect.includes("Lock")) {
+		// Special casing for locked items without a proper lock item (e.g. love chastity belt)
+		return false;
+	} else if (!lock || !InventoryDoesItemAllowLock(item)) {
+		// If there is no lock, or the item in its current state does not permit locks
+		return ValidationDeleteLock(property);
+	} else if (lock.Asset.Name === "PortalLinkPadlock" && !InventoryGetItemProperty(item, "Attribute")?.includes("PortalLinkLockable")) {
+		// Protect against using the PortalLink lock on incompatible items
+		return ValidationDeleteLock(property);
+	}
+
+	let changed = false;
+
+	// Remove any invalid lock member number
+	const lockNumber = property.LockMemberNumber;
+	const lockedBySelf = lockNumber === C.MemberNumber;
+	const ownerNumber = C.Ownership && C.Ownership.MemberNumber;
+	const lockedByOwner = (typeof ownerNumber === 'number' && lockNumber === ownerNumber);
+
+	// Ensure the lock & its member number is valid on owner-only locks, also validtes for NPC owners
+	if (lock.Asset.OwnerOnly) {
+		const selfCanUseOwnerLocks = !C.IsPlayer() || !LogQuery("BlockOwnerLockSelf", "OwnerRule");
+		const lockNumberValid = (lockedBySelf && selfCanUseOwnerLocks) || lockedByOwner;
+		if (!(C.IsOwned() || typeof ownerNumber === 'number') || !lockNumberValid)
+			if (!(C.IsOwned() && !C.IsOwnedByPlayer() && !lockNumberValid)) {
+				console.error(`Removing invalid owner-only lock with member number: ${lockNumber}`);
+				return ValidationDeleteLock(property);
+			}
+	}
+
+	// Ensure a family-only lock doesn't have the player's own member number if they're not allowed to
+	// use them. We can't validate that the member number is someone in their D/S family because we don't
+	// know who is their sibling unless they're also in the room. The member number is only informational
+	// for this lock anyway: it doesn't affect who can unlock it.
+	if (lock.Asset.FamilyOnly) {
+		const familyLocksBlocked = C.IsPlayer() && LogQuery("BlockOwnerLockSelf", "OwnerRule");
+		if (lockedBySelf && familyLocksBlocked) {
+			console.error(`Removing invalid family-only lock with member number: ${lockNumber}`);
+			return ValidationDeleteLock(property);
+		}
+	}
+
+	// Ensure the lock & its member number is valid on lover-only locks
+	if (lock.Asset.LoverOnly) {
+		const hasLovers = !!C.GetLoversNumbers().length;
+		const ownerCanUseLoverLocks = !C.IsPlayer() || !LogQuery("BlockLoverLockOwner", "LoverRule");
+		const selfCanUseLoverLocks = !C.IsPlayer() || !LogQuery("BlockLoverLockSelf", "LoverRule");
+		const lockNumberValid = (lockedBySelf && selfCanUseLoverLocks)
+			|| lockNumber !== undefined && C.GetLoversNumbers(true).includes(lockNumber)
+			|| (lockedByOwner && ownerCanUseLoverLocks);
+
+		if (!hasLovers || !lockNumberValid) {
+			console.error(`Removing invalid lover-only lock with member number: ${lockNumber}`);
+			return ValidationDeleteLock(property);
+		}
+	}
+	return changed;
+}
+
+/**
+ * Completely removes a lock from an item's Property object. This removes all lock-related properties, and the "Lock"
+ * effect from the property object.
+ * @param {ItemProperties} property - The Property object to remove the lock from
+ * @param {boolean} verbose - Whether or not to print console warnings when properties are deleted. Defaults to true.
+ * @returns {boolean} - TRUE if the Property object was modified as a result of the lock deletion (indicating that at
+ * least one lock-related property was present), FALSE otherwise
+ */
+function ValidationDeleteLock(property, verbose = true) {
+	let changed = false;
+	if (property) {
+		ValidationAllLockProperties.forEach(key => {
+			if (property[key] != null) {
+				if (verbose) console.error("Removing invalid lock property:", key);
+				delete property[key];
+				changed = true;
+			}
+		});
+		if (Array.isArray(property.Effect)) {
+			property.Effect = property.Effect.filter(E => {
+				if (E === "Lock") {
+					if (verbose) console.error("Filtering out invalid Lock effect");
+					changed = true;
+					return false;
+				} else return true;
+			});
+		}
+	}
+	return changed;
+}
+
+/**
+ * Fixes any cyclic blocks in the provided appearance array. The given diff map is used to determine the order in which
+ * items should be rolled back or removed if block cycles are found (a block cycle being a series of items that block
+ * each other in a cyclic fashion).
+ * @param {readonly Item[]} appearance - The appearance to sanitize
+ * @param {AppearanceDiffMap} diffMap - The appearance diff map which indicates the items that were changed as part of
+ * the appearance update that triggered this validation
+ * @returns {AppearanceValidationWrapper} - A wrapper containing the final appearance, with any block cycles removed,
+ * plus a valid flag indicating whether or not the appearance had to be modified.
+ */
+function ValidationResolveCyclicBlocks(appearance, diffMap) {
+	let ret = [...appearance];
+	let cycles = ValidationFindBlockCycles(ret);
+	let valid = true;
+
+	// Keep rolling items back until there are no block cycles left
+	while (cycles.length > 0) {
+		const groups = ret.map((item) => item.Asset.Group.Name);
+
+		/** @type {Map<AssetGroupName, number>} */
+		const groupCounts = new Map();
+		// Count how many cycles each group appears in
+		for (const group of groups) {
+			for (const cycle of cycles) {
+				if (cycle.includes(group)) {
+					groupCounts.set(group, (groupCounts.get(group) || 0) + 1);
+				}
+			}
+		}
+
+		// Sort the groups - groups that appear in more cycles should be removed first
+		const groupsByFrequency = Array.from(groupCounts.entries())
+			.sort(([, c1], [, c2]) => c2 - c1)
+			.map(entry => entry[0]);
+
+		/** @type {AssetGroupName[]} */
+		const nonModifiedGroups = [];
+		/*
+		 * Find the groups that were modified in the provided diff map with changes that may impact blocking. These
+		 * groups are the highest priorities for rollback/removal
+		 */
+		const modifiedGroups = groupsByFrequency.filter((group) => {
+			if (diffMap[group]) {
+				const [prev, next] = diffMap[group];
+				if (!!prev !== !!next) return true;
+				if (!CommonDeepEqual(prev?.Asset.Block, next?.Asset.Block)) return true;
+				const prevPropBlock = prev?.Property.Block;
+				const nextPropBlock = next?.Property.Block;
+				if (!CommonDeepEqual(prevPropBlock, nextPropBlock)) return true;
+				const prevEnclose = prev && InventoryItemHasEffect(prev, "Enclose");
+				const nextEnclose = next && InventoryItemHasEffect(next, "Enclose");
+				if (prevEnclose !== nextEnclose) return true;
+			}
+			nonModifiedGroups.push(group);
+			return false;
+		});
+		const groupsByPriority = modifiedGroups.concat(nonModifiedGroups);
+
+		let i = 0;
+		// Remove groups in priority order until there are no cycles left
+		while (cycles.length > 0 && i < groupsByPriority.length) {
+			const groupToRollback = groupsByPriority[i];
+			console.error(`Rolling back group ${groupToRollback} due to block cycles`);
+			valid = false;
+			// Modify the appearance by rolling back or removing the item in the current group
+			ret = ret
+				.map((item) => {
+					const groupName = item.Asset.Group.Name;
+					if (groupName === groupToRollback) {
+						if (modifiedGroups.includes(groupName) && item !== diffMap[groupName]?.[0]) {
+							/*
+							 * If the group was modified as part of the diff map, and we're not already looking at the
+							 * rolled back item, roll back
+							 */
+							return diffMap[groupName]?.[0];
+						} else {
+							// Otherwise remove
+							return null;
+						}
+					}
+					// If it's not the group we care about, don't modify
+					return item;
+				})
+				.filter(Boolean);
+
+			// Remove any cycles that contain the group we just removed/rolled back
+			cycles = cycles.filter(cycle => !cycle.includes(groupToRollback));
+			i++;
+		}
+
+		// Finally, do one more cycle check to verify that the rollbacks didn't reveal more cycles
+		cycles = ValidationFindBlockCycles(ret);
+	}
+	return { appearance: ret, valid };
+}
+
+/**
+ * Finds any block cycles in the given appearance array. Block cycles are groups of items that block each other in a
+ * cyclic fashion. Block cycles are represented as an array of group names that comprise the cycle. For example:
+ * ["ItemArms", "ItemDevices", "ItemArms"]
+ * This indicates that the item in the ItemArms group blocks the item in the ItemDevices group, and vice versa. This
+ * function returns an array of such block cycles, or an empty array if none were found.
+ * Be advised that cyclic block checking is relatively expensive, so should only be run when needed - don't run it every
+ * frame!
+ * @param {readonly Item[]} appearance - The appearance array to check
+ * @returns {AssetGroupName[][]} - A list of block cycles, each cycle being represented as an array of group names.
+ */
+function ValidationFindBlockCycles(appearance) {
+	const groups = appearance.map((item) => item.Asset.Group.Name);
+	/** @type {[AssetGroupName, AssetGroupName][]} */
+	const edges = [];
+	/** @type {Map<string, string>} */
+	const edgeMap = new Map();
+	/** @type {(from: AssetGroupName, to: AssetGroupName) => void} */
+	const recordEdge = (from, to) => {
+		if (!edgeMap.get(from)) {
+			edgeMap.set(from, to);
+			edges.push([from, to]);
+		}
+	};
+
+	for (const item of appearance) {
+		const blockedGroups = ValidationGetBlockedGroups(item, groups);
+		for (const group of blockedGroups) {
+			recordEdge(item.Asset.Group.Name, group);
+		}
+		const blockingGroups = ValidationGetPrerequisiteBlockingGroups(item, appearance);
+		for (const group of blockingGroups) {
+			recordEdge(group, item.Asset.Group.Name);
+		}
+	}
+
+	const graph = new DirectedGraph(groups, edges);
+	return graph.findCycles();
+}
+
+/**
+ * Finds the groups, from a provided list of groups, that are blocked by a given item.
+ * @param {Item} item - The item to check
+ * @param {readonly AssetGroupName[]} groupNames - A list of group names that should be used to filter the final block list
+ * @returns {AssetGroupName[]} - A subset of the provided group names representing the groups that are blocked by the given
+ * item.
+ */
+function ValidationGetBlockedGroups(item, groupNames) {
+	if (InventoryItemHasEffect(item, "Enclose", true)) {
+		return groupNames.filter(groupName => groupName !== item.Asset.Group.Name);
+	}
+
+	/** @type {AssetGroupItemName[]} */
+	let blockedGroups = [];
+	if (Array.isArray(item.Asset.Block)) {
+		blockedGroups = blockedGroups.concat(item.Asset.Block);
+	}
+	if (item.Property && Array.isArray(item.Property.Block)) {
+		blockedGroups = blockedGroups.concat(item.Property.Block);
+	}
+	return blockedGroups.filter(groupName => groupNames.includes(groupName));
+}
+
+/**
+ * Finds the groups from the provided appearance array that block a given item due to prerequisites. In this situation,
+ * an item is considered to be blocking if the target item can't be added with it, but can without it.
+ * @param {Item} item - The item to check
+ * @param {readonly Item[]} appearance - The appearance array to check
+ * @returns {AssetGroupName[]} - A list of group names corresponding to items from the appearance array that block the given
+ * item due to prerequisites
+ */
+function ValidationGetPrerequisiteBlockingGroups(item, appearance) {
+	if (!item.Asset.Prerequisite.length) return [];
+
+	appearance = appearance.filter((appearanceItem) => appearanceItem.Asset !== item.Asset);
+	const char = CharacterLoadSimple(`PrerequisiteCheck${item.Asset.Group.Name}`);
+	/** @type {AssetGroupName[]} */
+	const blockingGroups = [];
+
+	for (const checkItem of appearance) {
+		InventoryReplaceAppearance(char, appearance);
+		CharacterLoadEffect(char);
+		PoseRefresh(char);
+		const allowedWithCheckItem = InventoryAllow(char, item.Asset, undefined, false);
+		if (!allowedWithCheckItem) {
+			InventoryRemove(char, checkItem.Asset.Group.Name, { refresh: false });
+			CharacterLoadEffect(char);
+			PoseRefresh(char);
+			const allowedWithoutCheckItem = InventoryAllow(char, item.Asset, undefined, false);
+			if (allowedWithoutCheckItem) {
+				blockingGroups.push(checkItem.Asset.Group.Name);
+			}
+		}
+	}
+
+	return blockingGroups;
+}
+
+/**
+ * Checks whether a character permits the given permission level to modify the given item property. For example,
+ * passing `Player` in as the character, `"Block"` in as the property and `ScriptPermissionLevel.FRIENDS` in as the
+ * permission level will check whether the player's friends are permitted to freely modify `"Block"` properties on the
+ * player's worn items without strict validation.
+ * @param {Character} character - The character to check
+ * @param {ScriptPermissionProperty} property - The name of the property to check
+ * @param {ScriptPermissionLevel} permissionLevel - The permission level to check
+ * @returns {boolean} TRUE if the character permits modifications to the provided property
+ */
+function ValidationHasScriptPermission(character, property, permissionLevel) {
+	const permissionBit = ScriptPermissionBits[permissionLevel];
+	const propertyPermissions = character && character.OnlineSharedSettings && character.OnlineSharedSettings.ScriptPermissions && character.OnlineSharedSettings.ScriptPermissions[property];
+	if (!permissionBit || !propertyPermissions || !propertyPermissions.permission) {
+		return false;
+	}
+	return !!(propertyPermissions.permission & permissionBit);
+}
+
+/**
+ * Checks whether a character permits any of the given permission levels to modify the given item property.
+ * @param {Character} character - The character to check
+ * @param {ScriptPermissionProperty} property - The name of the property to check
+ * @param {readonly ScriptPermissionLevel[]} permissionLevels - The permission levels to check
+ * @returns {boolean} TRUE if the character permits modifications to the provided property
+ */
+function ValidationHasSomeScriptPermission(character, property, permissionLevels) {
+	return permissionLevels.some((permissionLevel) => ValidationHasScriptPermission(character, property, permissionLevel));
+}
+
+/**
+ * Validators may be called on their own with just the field value. Records that need extra context
+ * take it as a second argument; this function forwards `object` to those and one-argument validators ignore it.
+ * @template O
+ * @template {{ [key: string]: ((value: any) => any) | ((value: any, object: O) => any) }} T
+ * @param {unknown} arg The to-be validated record
+ * @param {O} object An extra object to validate with. Passed to validators that accept a 2nd argument
+ * @param {T} validators A record of validation functions; one for each property in `arg`
+ * @param {boolean} allowExtraKeys whether to allow extra key/value pairs in `arg` (absent from the `validators` record) to-be returned
+ * @returns {{ [k in keyof T]: ReturnType<T[k]> }} The validated `arg`
+ */
+function ValidationApplyRecord(arg, object, validators, allowExtraKeys=false) {
+	const properties = /** @type {{ [k in keyof T]: ReturnType<T[k]> }} */ (CommonIsObject(arg) ? arg : {});
+
+	const validated = /** @type {[string, any][]} */ (CommonEntries(validators).map(([name, validate]) => {
+		const value = validate(properties[name], object);
+		return [name, value];
+	}));
+	const ret = /** @type {{ [k in keyof T]: ReturnType<T[k]> }} */(CommonFromEntries(validated));
+
+	if (allowExtraKeys) {
+		const extraKeys = CommonKeys(properties).filter(i => !(i in ret));
+		return CommonAssign(ret, CommonPick(properties, extraKeys));
+	} else {
+		return ret;
+	}
+}
