@@ -3867,6 +3867,20 @@
       DrawAssetPreview = wrappedDrawAssetPreview;
     }
 
+    // DrawItemPreview may retain the game's original DrawAssetPreview function,
+    // so intercept the shared DrawPreviewBox boundary that renderer calls.
+    const originalDrawPreviewBox = window.DrawPreviewBox;
+    if (typeof originalDrawPreviewBox !== "function") {
+      throw new Error("The game's DrawPreviewBox function is unavailable.");
+    }
+    if (!originalDrawPreviewBox.__bcShitChipCollarHook) {
+      const wrappedDrawPreviewBox = function (X, Y, path, Description, Options) {
+        return originalDrawPreviewBox.call(this, X, Y, mapChipImage(path), Description, Options);
+      };
+      Object.defineProperty(wrappedDrawPreviewBox, "__bcShitChipCollarHook", { value: true });
+      window.DrawPreviewBox = wrappedDrawPreviewBox;
+    }
+
     // DrawPreviewBox ultimately hands the preview path to DrawImageResize.
     // Redirect at this final drawing boundary so the request is fixed even if
     // DrawItemPreview retains a reference to the game's original preview code.
