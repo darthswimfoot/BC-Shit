@@ -3810,6 +3810,8 @@
             typeof window.AssetAdd === "function" &&
             typeof window.InventoryItemCreate === "function" &&
             typeof imageCacheClass?.prototype?.get === "function" &&
+            typeof DrawImageCache !== "undefined" &&
+            typeof DrawImageCache?.get === "function" &&
             previewRendererAvailable) {
           return { groupDef, group, template, imageCacheClass };
         }
@@ -3825,6 +3827,9 @@
       if (typeof url !== "string") return url;
       const path = url.split("?")[0].toLowerCase();
       if (!path.includes(itemName.toLowerCase())) return url;
+      if (path.includes("/preview/") || path.endsWith("/" + itemName.toLowerCase() + ".png")) {
+        return previewTextureUrl;
+      }
       if (path.includes("overlay")) return overlayTextureUrl;
       return mainTextureUrl;
     };
@@ -3862,8 +3867,23 @@
       DrawAssetPreview = wrappedDrawAssetPreview;
     }
 
-    // Worn textures still use the regular asset image cache. Redirect those
-    // requests only; preview rendering above no longer depends on cache hooks.
+    // Drawing.js sends preview requests through the live DrawImageCache instance.
+    // Wait for it above, then redirect the exact preview path before it enters
+    // the game's cache and browser loader.
+    const drawImageCache = DrawImageCache;
+    if (!drawImageCache || typeof drawImageCache.get !== "function") {
+      throw new Error("The game's drawing image cache is unavailable.");
+    }
+    if (!drawImageCache.__bcShitChipCollarGetHook) {
+      const originalDrawCacheGet = drawImageCache.get;
+      drawImageCache.get = function (url, ...args) {
+        return originalDrawCacheGet.call(this, mapChipImage(url), ...args);
+      };
+      Object.defineProperty(drawImageCache, "__bcShitChipCollarGetHook", { value: true });
+    }
+
+    // Other ImageCache instances can also request worn-item textures.
+    // Keep their redirect as well.
     const imageCachePrototype = game.imageCacheClass.prototype;
     if (!imageCachePrototype.__bcShitChipCollarGetHook) {
       const originalGet = imageCachePrototype.get;
