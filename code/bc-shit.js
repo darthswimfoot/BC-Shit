@@ -3828,6 +3828,26 @@
       return mainTextureUrl;
     };
 
+    // R134's ImageCache ultimately loads image bytes through CommonFetch,
+    // which calls the page's fetch(Request). Redirect at that final boundary
+    // so the original game preview URL can never reach the network.
+    if (!window.__bcShitChipCollarFetchHook) {
+      const originalFetch = window.fetch;
+      window.fetch = function (input, init) {
+        const requestUrl = typeof input === "string" ? input
+          : input && typeof input.url === "string" ? input.url : "";
+        const mappedUrl = mapChipImage(requestUrl);
+        if (mappedUrl === requestUrl) {
+          return originalFetch.call(this, input, init);
+        }
+        if (typeof Request === "function" && input instanceof Request) {
+          return originalFetch.call(this, new Request(mappedUrl, input), init);
+        }
+        return originalFetch.call(this, mappedUrl, init);
+      };
+      window.__bcShitChipCollarFetchHook = true;
+    }
+
     // R134's actual preview route is:
     // DrawAssetPreview -> DrawPreviewBox -> DrawImageResize -> DrawImageEx -> DrawGetImage.
     // DrawGetImage is a top-level function binding in Drawing.js; it is not
