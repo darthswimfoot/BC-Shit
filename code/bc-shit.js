@@ -3823,6 +3823,21 @@
     const game = await waitForGame();
     if (!game) return;
 
+    // Redirect the game's own preview-directory resolver for this asset.
+    // DrawAssetPreview appends "/ChipCollar.png" to the returned directory.
+    const originalAssetGetPreviewPath = AssetGetPreviewPath;
+    if (typeof originalAssetGetPreviewPath !== "function") {
+      throw new Error("The game's AssetGetPreviewPath function is unavailable.");
+    }
+    if (!originalAssetGetPreviewPath.__bcShitChipCollarHook) {
+      const wrappedAssetGetPreviewPath = function (asset) {
+        if (asset?.Name === itemName) return spriteRoot.slice(0, -1);
+        return originalAssetGetPreviewPath.call(this, asset);
+      };
+      Object.defineProperty(wrappedAssetGetPreviewPath, "__bcShitChipCollarHook", { value: true });
+      AssetGetPreviewPath = wrappedAssetGetPreviewPath;
+    }
+
     const mapChipImage = url => {
       if (typeof url !== "string") return url;
       const path = url.split("?")[0].toLowerCase();
