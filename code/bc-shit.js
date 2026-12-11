@@ -3849,6 +3849,47 @@
       return mainTextureUrl;
     };
 
+    // R134 routes image downloads through CommonFetch, which owns the
+    // ImageCache request/retry path. Rewrite the URL here, before that loader
+    // builds its request; replacing window.fetch is too late for this path.
+    let originalCommonFetch;
+    try { originalCommonFetch = CommonFetch; } catch {}
+    if (typeof originalCommonFetch === "function" && !originalCommonFetch.__bcShitChipCollarHook) {
+      const wrappedCommonFetch = function (input, options) {
+        const requestUrl = typeof input === "string" || input instanceof URL
+          ? String(input)
+          : input instanceof Request ? input.url : "";
+        const mappedUrl = mapChipImage(requestUrl);
+        if (mappedUrl === requestUrl) return originalCommonFetch.call(this, input, options);
+
+        const conditionalHeaders = [
+          "if-match", "if-none-match", "if-modified-since",
+          "if-unmodified-since", "if-range"
+        ];
+        const headers = new Headers(input instanceof Request ? input.headers : options?.headers);
+        for (const name of conditionalHeaders) headers.delete(name);
+
+        let mappedRequest;
+        try {
+          mappedRequest = new Request(mappedUrl, {
+            method: input instanceof Request ? input.method : "GET",
+            headers,
+            signal: input instanceof Request ? input.signal : undefined,
+            redirect: input instanceof Request ? input.redirect : "follow",
+            mode: "cors",
+            credentials: "omit",
+            cache: "no-store"
+          });
+        } catch {
+          return originalCommonFetch.call(this, mappedUrl, options);
+        }
+        return originalCommonFetch.call(this, mappedRequest);
+      };
+      Object.defineProperty(wrappedCommonFetch, "__bcShitChipCollarHook", { value: true });
+      CommonFetch = wrappedCommonFetch;
+      window.CommonFetch = wrappedCommonFetch;
+    }
+
     // R134's ImageCache fetches image bytes before decoding them. Intercept
     // fetch itself; changing Image.src alone cannot redirect that request.
     if (!window.__bcShitChipCollarFetchHook) {
