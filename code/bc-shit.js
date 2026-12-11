@@ -3848,6 +3848,19 @@
       window.__bcShitChipCollarFetchHook = true;
     }
 
+    // Intercept the exact function called by DrawPreviewBox. This is the
+    // preview boundary itself, before DrawImageEx or either image cache sees
+    // the game's generated Assets/.../Preview/ChipCollar.png path.
+    let originalDrawImageResize;
+    try { if (typeof DrawImageResize === "function") originalDrawImageResize = DrawImageResize; } catch {}
+    if (originalDrawImageResize && !originalDrawImageResize.__bcShitChipCollarHook) {
+      const wrappedDrawImageResize = function (source, ...args) {
+        return originalDrawImageResize.call(this, mapChipImage(source), ...args);
+      };
+      Object.defineProperty(wrappedDrawImageResize, "__bcShitChipCollarHook", { value: true });
+      try { DrawImageResize = wrappedDrawImageResize; } catch {}
+    }
+
     // R134's actual preview route is:
     // DrawAssetPreview -> DrawPreviewBox -> DrawImageResize -> DrawImageEx -> DrawGetImage.
     // DrawGetImage is a top-level function binding in Drawing.js; it is not
