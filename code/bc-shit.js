@@ -3858,10 +3858,24 @@
           : input && typeof input.url === "string" ? input.url : "";
         const mappedUrl = mapChipImage(requestUrl);
         if (mappedUrl === requestUrl) return originalFetch.call(this, input, init);
-        if (input instanceof Request) {
-          return originalFetch.call(this, new Request(mappedUrl, input), init);
-        }
-        return originalFetch.call(this, mappedUrl, init);
+        // The game's same-origin image request cannot be reused unchanged
+        // for jsDelivr. Build a fresh CORS request and preserve the relevant
+        // request metadata without carrying over its restrictive mode.
+        const requestOptions = input instanceof Request
+          ? {
+              method: input.method,
+              headers: input.headers,
+              signal: input.signal,
+              redirect: input.redirect
+            }
+          : {};
+        return originalFetch.call(this, mappedUrl, {
+          ...requestOptions,
+          ...(init || {}),
+          mode: "cors",
+          credentials: "omit",
+          cache: "no-store"
+        });
       };
       window.__bcShitChipCollarFetchHook = true;
     }
