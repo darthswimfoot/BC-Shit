@@ -3849,6 +3849,26 @@
       return mainTextureUrl;
     };
 
+    // Final browser boundary: the R134 image cache can retain its own loader
+    // references, but every HTMLImageElement URL is assigned through this setter.
+    const imagePrototype = window.HTMLImageElement?.prototype;
+    const imageSrcDescriptor = imagePrototype &&
+      Object.getOwnPropertyDescriptor(imagePrototype, "src");
+    if (!imageSrcDescriptor?.get || !imageSrcDescriptor?.set || !imageSrcDescriptor.configurable) {
+      throw new Error("The browser image src setter cannot be safely intercepted.");
+    }
+    if (!imagePrototype.__bcShitChipCollarSrcHook) {
+      Object.defineProperty(imagePrototype, "src", {
+        configurable: imageSrcDescriptor.configurable,
+        enumerable: imageSrcDescriptor.enumerable,
+        get: imageSrcDescriptor.get,
+        set(value) {
+          return imageSrcDescriptor.set.call(this, mapChipImage(value));
+        }
+      });
+      Object.defineProperty(imagePrototype, "__bcShitChipCollarSrcHook", { value: true });
+    }
+
     // DrawImageEx resolves string sources through DrawGetImage. Intercept that
     // exact entry point before the game's DrawCacheImage lookup and Image.src.
     let originalDrawGetImage;
