@@ -3806,8 +3806,11 @@
             typeof window.AssetAdd === "function" &&
             typeof window.InventoryItemCreate === "function" &&
             typeof imageCacheClass?.prototype?.get === "function" &&
-            typeof window.DrawImageResize === "function") {
-          return { groupDef, group, template, imageCacheClass };
+            typeof window.DrawImageResize === "function" &&
+            typeof DrawImageCache !== "undefined" &&
+            DrawImageCache?.cache instanceof Map &&
+            typeof CachedImage === "function") {
+          return { groupDef, group, template, imageCacheClass, drawImageCache: DrawImageCache };
         }
         await new Promise(resolve => setTimeout(resolve, 100));
       }
@@ -3926,6 +3929,20 @@
 
     const [mainSpriteImage, overlaySpriteImage, previewSpriteImage] = await Promise.all([mainTextureUrl, overlayTextureUrl, previewTextureUrl].map(preloadImage));
 
+    // Seed the real preview cache BEFORE AssetAdd. Registration can trigger
+    // an immediate draw, so seeding afterwards races the first preview load.
+    const previewCache = game.drawImageCache;
+    const seedPreviewCacheEntry = async key => {
+      const previous = previewCache.cache.get(key);
+      previous?.unload?.();
+      const cached = new CachedImage(previewCache, key);
+      cached.data = await createImageBitmap(previewSpriteImage, { premultiplyAlpha: "none" });
+      cached.state = CachedImageState.LOADED;
+      cached.lastUsed = typeof CommonTime === "function" ? CommonTime() : Date.now();
+      previewCache.cache.set(key, cached);
+      previewCache._imageStateDidChange(cached);
+    };
+    await seedPreviewCacheEntry("Assets/Female3DCG/ItemNeck/Preview/ChipCollar.png");
 
     const { groupDef, group, template } = game;
     const templateEntry = groupDef.Asset?.find(entry =>
@@ -3966,29 +3983,6 @@
     registeredAsset.DescriptionPlural = description;
     registeredAsset.DefaultColor = ["#4D4D4D", "#FF0000"];
 
-    // The game derives the preview URL from the asset name, then asks its
-    // DrawImageCache for that exact key. Seed both possible keys with decoded
-    // sprite data so the missing native Preview/ChipCollar.png is never
-    // requested, even if one of the function-level redirects is bypassed.
-    if (drawImageCache?.cache instanceof Map &&
-        typeof CachedImage === "function" &&
-        typeof CachedImageState !== "undefined" &&
-        typeof createImageBitmap === "function") {
-      const seedPreviewCacheEntry = async key => {
-        const previous = drawImageCache.cache.get(key);
-        previous?.unload?.();
-        const cached = new CachedImage(drawImageCache, key);
-        cached.data = await createImageBitmap(previewSpriteImage, { premultiplyAlpha: "none" });
-        cached.state = CachedImageState.LOADED;
-        cached.lastUsed = typeof CommonTime === "function" ? CommonTime() : Date.now();
-        drawImageCache.cache.set(key, cached);
-        drawImageCache._imageStateDidChange(cached);
-      };
-      await Promise.all([
-        seedPreviewCacheEntry(previewTextureUrl),
-        seedPreviewCacheEntry("Assets/Female3DCG/ItemNeck/Preview/ChipCollar.png")
-      ]);
-    }
 
     // Supply the display names locally; no extra translation or sprite files
     // are required for this mod-added item or its two color layers.
