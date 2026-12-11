@@ -3844,7 +3844,7 @@
     }
     if (!originalDrawAssetPreview.__bcShitChipCollarHook) {
       const wrappedDrawAssetPreview = function (X, Y, A, Options) {
-        if (!A || A.Name !== itemName || A.Group?.Family !== "Female3DCG") {
+        if (!A || A.Name !== itemName) {
           return originalDrawAssetPreview.call(this, X, Y, A, Options);
         }
         const {
