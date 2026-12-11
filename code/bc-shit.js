@@ -3828,24 +3828,23 @@
       return mainTextureUrl;
     };
 
-    // R134's inventory previews use DrawGetImage -> DrawImageCache.get.
-    // Intercept this boundary as well as the older DrawImageResize entry point.
-    // Keep the wrapper idempotent because this mod can be re-evaluated.
-    if (typeof window.DrawGetImage === "function" && !window.DrawGetImage.__bcShitChipCollarHook) {
-      const originalDrawGetImage = window.DrawGetImage;
-      window.DrawGetImage = function (url, ...args) {
-        const mappedUrl = mapChipImage(url);
-        if (mappedUrl !== url && !window.__bcShitChipCollarPreviewLogged) {
-          window.__bcShitChipCollarPreviewLogged = true;
-          console.info("[BC-Shit Chip Collar] redirected preview request", { from: url, to: mappedUrl });
-        }
-        return originalDrawGetImage.call(this, mappedUrl, ...args);
+    // R134's actual preview route is:
+    // DrawAssetPreview -> DrawPreviewBox -> DrawImageResize -> DrawImageEx -> DrawGetImage.
+    // DrawGetImage is a top-level function binding in Drawing.js; it is not
+    // guaranteed to be exposed as window.DrawGetImage. Replace that binding
+    // directly so the URL is redirected before DrawImageCache sees it.
+    let originalDrawGetImage;
+    try { if (typeof DrawGetImage === "function") originalDrawGetImage = DrawGetImage; } catch {}
+    if (originalDrawGetImage && !originalDrawGetImage.__bcShitChipCollarHook) {
+      const wrappedDrawGetImage = function (url, ...args) {
+        return originalDrawGetImage.call(this, mapChipImage(url), ...args);
       };
-      Object.defineProperty(window.DrawGetImage, "__bcShitChipCollarHook", { value: true });
+      Object.defineProperty(wrappedDrawGetImage, "__bcShitChipCollarHook", { value: true });
+      try { DrawGetImage = wrappedDrawGetImage; } catch {}
     }
 
-    // Also hook the live cache instance directly. This covers callers that
-    // bypass DrawGetImage but still request pixels through DrawImageCache.
+    // Retain the cache-instance fallback for builds where DrawGetImage's
+    // binding is not reachable from the userscript's global environment.
     let drawImageCache;
     try { if (typeof DrawImageCache !== "undefined") drawImageCache = DrawImageCache; } catch {}
     drawImageCache ||= window.DrawImageCache;
@@ -3853,28 +3852,9 @@
         !drawImageCache.__bcShitChipCollarGetHook) {
       const originalDrawCacheGet = drawImageCache.get;
       drawImageCache.get = function (url, ...args) {
-        const mappedUrl = mapChipImage(url);
-        if (mappedUrl !== url && !window.__bcShitChipCollarPreviewLogged) {
-          window.__bcShitChipCollarPreviewLogged = true;
-          console.info("[BC-Shit Chip Collar] redirected cache request", { from: url, to: mappedUrl });
-        }
-        return originalDrawCacheGet.call(this, mappedUrl, ...args);
+        return originalDrawCacheGet.call(this, mapChipImage(url), ...args);
       };
       Object.defineProperty(drawImageCache, "__bcShitChipCollarGetHook", { value: true });
-    }
-
-    // Preview images are drawn directly through DrawImageResize rather than
-    // the character ImageCache. Redirect the preview path at the drawing API,
-    // before the browser image loader receives the URL.
-    if (!window.DrawImageResize.__bcShitChipCollarHook) {
-      const originalDrawImageResize = window.DrawImageResize;
-      window.DrawImageResize = function (url, ...args) {
-        return originalDrawImageResize.call(this, mapChipImage(url), ...args);
-      };
-      Object.defineProperty(window.DrawImageResize, "__bcShitChipCollarHook", {
-        value: true,
-        configurable: false
-      });
     }
 
     // Keep the cache redirect for actual worn-item textures, which do use it.
