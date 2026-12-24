@@ -3809,6 +3809,7 @@
         if (groupDef && group && template?.Layer?.length &&
             typeof window.AssetAdd === "function" &&
             typeof window.InventoryItemCreate === "function" &&
+            typeof window.ElementButton?.CreateForAsset === "function" &&
             typeof imageCacheClass?.prototype?.get === "function" &&
             typeof DrawImageCache !== "undefined" &&
             typeof DrawImageCache?.get === "function" &&
@@ -3822,6 +3823,29 @@
 
     const game = await waitForGame();
     if (!game) return;
+
+    // R134 dialog item buttons build their preview URL directly inside
+    // ElementButton.CreateForAsset, bypassing AssetGetPreviewPath and the
+    // canvas preview renderers. Supply the custom icon at that source.
+    const elementButton = window.ElementButton;
+    const originalCreateForAsset = elementButton?.CreateForAsset;
+    if (typeof originalCreateForAsset !== "function") {
+      throw new Error("The game's asset-button factory is unavailable.");
+    }
+    if (!originalCreateForAsset.__bcShitChipCollarHook) {
+      const wrappedCreateForAsset = function (idPrefix, asset, character, onClick, options = null, htmlOptions = null) {
+        const targetAsset = asset && typeof asset === "object" && "Asset" in asset
+          ? asset.Asset
+          : asset;
+        if (targetAsset?.Name === itemName &&
+            (targetAsset.Group?.Name === "ItemNeck" || targetAsset.DynamicGroupName === "ItemNeck")) {
+          options = { ...(options ?? {}), image: previewTextureUrl };
+        }
+        return originalCreateForAsset.call(this, idPrefix, asset, character, onClick, options, htmlOptions);
+      };
+      Object.defineProperty(wrappedCreateForAsset, "__bcShitChipCollarHook", { value: true });
+      elementButton.CreateForAsset = wrappedCreateForAsset;
+    }
 
     // Redirect the game's own preview-directory resolver for this asset.
     // DrawAssetPreview appends "/ChipCollar.png" to the returned directory.
