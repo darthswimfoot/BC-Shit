@@ -854,6 +854,8 @@
         const headOrEyes = ["head", "eyes", "mask", "itemhead", "itemeyes", "itemhood"].includes(groupName);
         const typeRecord = item?.Property?.TypeRecord || {};
 
+        // Chip Collar is a direct mind-control trigger whenever equipped.
+        if (assetName === "chipcollar" && groupName === "itemneck") return true;
         if (assetName === "hypnoticvisor" || assetName === "fu") return true;
         // CybertechMask stores its visor selection in TypeRecord.v.
         // In R133, v: 2 is the "Hypnosis Program" visor option.
