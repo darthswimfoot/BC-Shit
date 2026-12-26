@@ -3891,8 +3891,7 @@
         const imageUrl = typeof img === "string" ? img
           : img?.src || img?.url || img?.currentSrc || "";
         if (typeof imageUrl === "string" &&
-            (imageUrl.startsWith(spriteRoot) ||
-             /(?:^|\\/)Chip(?:2)?\\.png(?:[?#]|$)/i.test(imageUrl))) {
+            imageUrl.startsWith(spriteRoot)) {
           const characters = [
             ...(Array.isArray(window.Character) ? window.Character : []),
             ...(window.Player ? [window.Player] : [])
