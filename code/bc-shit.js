@@ -4112,7 +4112,7 @@
       const collarTopBase = Number.isFinite(templateLayer.Top)
         ? templateLayer.Top
         : Number.isFinite(template.Top) ? template.Top : 0;
-      const collarTop = collarTopBase - 30;
+      const collarTop = collarTopBase;
       const collarLayers = [
         { ...templateLayer, Name: "Main", Priority: 50, Top: collarTop, HasType: false },
         { ...templateLayer, Name: "Overlay", Priority: 51, Top: collarTop, HasType: false }
@@ -4144,7 +4144,7 @@
     const registeredTopBase = Number.isFinite(template.Layer[0].Top)
       ? template.Layer[0].Top
       : Number.isFinite(template.Top) ? template.Top : 0;
-    const registeredTop = registeredTopBase - 30;
+    const registeredTop = registeredTopBase;
     registeredAsset.Layer?.forEach((layer, index) => {
       if (!layer) return;
       layer.Priority = index === 0 ? 50 : index === 1 ? 51 : layer.Priority;
