@@ -4303,90 +4303,81 @@
 })();
 
 
-// Club Management: allow access to the room slave when the Mistress is restrained.
+// Club Management: alter the slave's own options when the Mistress is restrained.
 (() => {
   "use strict";
   if (window.__bcShitManagementSlaveOptionsInstalled) return;
 
-  const optionFlag = "BCShitManagementSlaveOption";
   const mistressIsRestrained = () => {
     const mistress = window.ManagementMistress;
     return !!(mistress && typeof mistress.CanInteract === "function" &&
       !mistress.CanInteract() && window.ManagementSub);
   };
 
-  window.DialogBCShitManagementSlaveCanShow = mistressIsRestrained;
-
-  window.DialogBCShitManagementPlayWithSlave = () => {
-    if (!mistressIsRestrained()) return;
-    const slave = window.ManagementSub;
-    window.ManagementMistressAllowPlay = true;
-    if (typeof window.CharacterSetCurrent === "function") {
-      window.CharacterSetCurrent(slave);
-    }
-    if (typeof window.DialogChangeMode === "function") {
-      window.DialogChangeMode("dialog");
-    }
-  };
+  window.DialogBCShitManagementMistressRestrained = mistressIsRestrained;
 
   window.DialogBCShitManagementReleaseSlave = () => {
     if (!mistressIsRestrained()) return;
     const slave = window.ManagementSub;
     if (!slave || !Array.isArray(slave.Appearance)) return;
 
-    const groupsToRemove = new Set();
     for (const item of slave.Appearance.slice()) {
       const group = item?.Asset?.Group;
       if (group?.Category === "Item" &&
-          !(group.Name === "ItemNeck" && /slave.?collar/i.test(String(item.Asset.Name || "")))) {
-        groupsToRemove.add(group.Name);
+          !(group.Name === "ItemNeck" && item.Asset.Name === "SlaveCollar")) {
+        if (typeof window.InventoryRemove === "function") {
+          window.InventoryRemove(slave, group.Name);
+        }
       }
     }
-    for (const groupName of groupsToRemove) {
-      if (typeof window.InventoryRemove === "function") {
-        window.InventoryRemove(slave, groupName);
-      }
-    }
-    if (typeof window.CharacterAppearanceNaked === "function") {
+
+    if (typeof window.CharacterNaked === "function") {
+      window.CharacterNaked(slave);
+    } else if (typeof window.CharacterAppearanceNaked === "function") {
       window.CharacterAppearanceNaked(slave);
+      if (typeof window.CharacterRefresh === "function") {
+        window.CharacterRefresh(slave, false);
+      }
     }
-    if (typeof window.AssetReload === "function") window.AssetReload(slave);
-    if (typeof window.CharacterRefresh === "function") {
-      window.CharacterRefresh(slave, false);
-    }
+    slave.Stage = "0";
     slave.MustDraw = true;
+    if (typeof window.CharacterRefreshDialog === "function" &&
+        window.CurrentCharacter === slave) {
+      window.CharacterRefreshDialog(slave);
+    }
+    if (typeof window.DialogChangeMode === "function" &&
+        window.CurrentCharacter === slave) {
+      window.DialogChangeMode("dialog");
+    }
   };
 
   const syncManagementSlaveOptions = character => {
-    if (!character || character !== window.ManagementMistress ||
+    if (!character || character !== window.ManagementSub ||
         !Array.isArray(character.Dialog)) return;
 
-    character.Dialog = character.Dialog.filter(entry => !entry?.[optionFlag]);
-    const stages = new Set(character.Dialog
-      .map(entry => entry?.Stage)
-      .filter(stage => stage != null && String(stage) !== ""));
-    if (character.Stage != null && String(character.Stage) !== "") {
-      stages.add(character.Stage);
+    if (!mistressIsRestrained()) return;
+
+    const playEntries = character.Dialog.filter(entry =>
+      entry?.Stage === "0" && entry?.Option === "(Play with her.)");
+    if (playEntries.length) {
+      const playEntry = playEntries[0];
+      character.Dialog = character.Dialog.filter(entry =>
+        !(entry?.Stage === "0" && entry?.Option === "(Play with her.)"));
+      character.Dialog.push({
+        ...playEntry,
+        Stage: "0",
+        NextStage: "10",
+        Function: "",
+        Prerequisite: "DialogBCShitManagementMistressRestrained()"
+      });
     }
-    for (const stage of stages) {
-      character.Dialog.push({
-        Stage: String(stage),
-        Option: "(Play with her slave.)",
-        Result: "",
-        NextStage: String(stage),
-        Function: "DialogBCShitManagementPlayWithSlave()",
-        Prerequisite: "DialogBCShitManagementSlaveCanShow()",
-        [optionFlag]: true
-      });
-      character.Dialog.push({
-        Stage: String(stage),
-        Option: "(Release her slave.)",
-        Result: "",
-        NextStage: String(stage),
-        Function: "DialogBCShitManagementReleaseSlave()",
-        Prerequisite: "DialogBCShitManagementSlaveCanShow()",
-        [optionFlag]: true
-      });
+
+    for (const entry of character.Dialog) {
+      if (entry?.Stage === "0" && entry?.Option === "(Release her.)") {
+        entry.NextStage = "0";
+        entry.Function = "DialogBCShitManagementReleaseSlave()";
+        entry.Prerequisite = "DialogBCShitManagementMistressRestrained()";
+      }
     }
   };
 
