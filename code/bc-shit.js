@@ -4114,7 +4114,7 @@
       const offsetDrawingTop = drawingTop => {
         if (drawingTop && typeof drawingTop === "object") {
           return Object.fromEntries(Object.entries(drawingTop).map(([pose, value]) =>
-            [pose, Number.isFinite(value) ? value - 57 : value]
+            [pose, Number.isFinite(value) ? value - 119 : value]
           ));
         }
         return drawingTop;
@@ -4150,7 +4150,7 @@
     const offsetDrawingTop = drawingTop => {
       if (drawingTop && typeof drawingTop === "object") {
         return Object.fromEntries(Object.entries(drawingTop).map(([pose, value]) =>
-          [pose, Number.isFinite(value) ? value - 57 : value]
+          [pose, Number.isFinite(value) ? value - 119 : value]
         ));
       }
       return drawingTop;
