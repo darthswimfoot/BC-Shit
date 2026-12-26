@@ -4107,11 +4107,11 @@
 
     if (!window.AssetGet("Female3DCG", "ItemNeck", itemName)) {
       const templateLayer = template.Layer[0];
-      // Keep the Chip Collar at the template's original vertical position (0 offset).
+      // Move the Chip Collar 15 pixels down from the template's original vertical position.
       const collarTopBase = Number.isFinite(templateLayer.Top)
         ? templateLayer.Top
         : Number.isFinite(template.Top) ? template.Top : 0;
-      const collarTop = collarTopBase;
+      const collarTop = collarTopBase + 15;
       const collarLayers = [
         { ...templateLayer, Name: "Main", Priority: 50, Top: collarTop, HasType: false },
         { ...templateLayer, Name: "Overlay", Priority: 51, Top: collarTop, HasType: false }
@@ -4143,7 +4143,7 @@
     const registeredTopBase = Number.isFinite(template.Layer[0].Top)
       ? template.Layer[0].Top
       : Number.isFinite(template.Top) ? template.Top : 0;
-    const registeredTop = registeredTopBase;
+    const registeredTop = registeredTopBase + 15;
     registeredAsset.Layer?.forEach((layer, index) => {
       if (!layer) return;
       layer.Priority = index === 0 ? 50 : index === 1 ? 51 : layer.Priority;
