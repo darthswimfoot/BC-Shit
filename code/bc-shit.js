@@ -854,8 +854,8 @@
         const headOrEyes = ["head", "eyes", "mask", "itemhead", "itemeyes", "itemhood"].includes(groupName);
         const typeRecord = item?.Property?.TypeRecord || {};
 
-        // Chip Collar is a direct mind-control trigger whenever equipped.
-        if (assetName === "chipcollar" && groupName === "itemneck") return true;
+        // Chip is a direct mind-control trigger whenever equipped.
+        if (assetName === "chip" && groupName === "itemneck") return true;
         if (assetName === "hypnoticvisor" || assetName === "fu") return true;
         // CybertechMask stores its visor selection in TypeRecord.v.
         // In R133, v: 2 is the "Hypnosis Program" visor option.
@@ -3779,18 +3779,18 @@
   alert("Addon Loaded.");
 })();
 
-// Register Chip Collar using the three committed sprites.
+// Register Chip using the three committed sprites.
 (async () => {
   "use strict";
-  const itemName = "ChipCollar";
-  const description = "Chip Collar";
+  const itemName = "Chip";
+  const description = "Chip";
   const spriteRoot = "https://cdn.jsdelivr.net/gh/darthswimfoot/BC-Shit@e18f32e4bc12b84a49743a9c237579533855d462/sprites/";
   const mainTextureUrl = spriteRoot + "Chip.png";
   const overlayTextureUrl = spriteRoot + "Chip2.png";
   const previewTextureUrl = spriteRoot + "ChipIcon.png";
 
-  if (window.__bcShitChipCollarInstalled || window.__bcShitChipCollarInstalling) return;
-  window.__bcShitChipCollarInstalling = true;
+  if (window.__bcShitChipInstalled || window.__bcShitChipInstalling) return;
+  window.__bcShitChipInstalling = true;
 
   try {
     const waitForGame = async () => {
@@ -3834,7 +3834,7 @@
     if (typeof originalCreateForAsset !== "function") {
       throw new Error("The game's asset-button factory is unavailable.");
     }
-    if (!originalCreateForAsset.__bcShitChipCollarHook) {
+    if (!originalCreateForAsset.__bcShitChipHook) {
       const wrappedCreateForAsset = function (idPrefix, asset, character, onClick, options = null, htmlOptions = null) {
         const targetAsset = asset && typeof asset === "object" && "Asset" in asset
           ? asset.Asset
@@ -3845,27 +3845,29 @@
         }
         return originalCreateForAsset.call(this, idPrefix, asset, character, onClick, options, htmlOptions);
       };
-      Object.defineProperty(wrappedCreateForAsset, "__bcShitChipCollarHook", { value: true });
+      Object.defineProperty(wrappedCreateForAsset, "__bcShitChipHook", { value: true });
       elementButton.CreateForAsset = wrappedCreateForAsset;
     }
 
     // Redirect the game's own preview-directory resolver for this asset.
-    // DrawAssetPreview appends "/ChipCollar.png" to the returned directory.
+    // DrawAssetPreview appends "/Chip.png" to the returned directory.
     const originalAssetGetPreviewPath = AssetGetPreviewPath;
     if (typeof originalAssetGetPreviewPath !== "function") {
       throw new Error("The game's AssetGetPreviewPath function is unavailable.");
     }
-    if (!originalAssetGetPreviewPath.__bcShitChipCollarHook) {
+    if (!originalAssetGetPreviewPath.__bcShitChipHook) {
       const wrappedAssetGetPreviewPath = function (asset) {
         if (asset?.Name === itemName) return spriteRoot.slice(0, -1);
         return originalAssetGetPreviewPath.call(this, asset);
       };
-      Object.defineProperty(wrappedAssetGetPreviewPath, "__bcShitChipCollarHook", { value: true });
+      Object.defineProperty(wrappedAssetGetPreviewPath, "__bcShitChipHook", { value: true });
       AssetGetPreviewPath = wrappedAssetGetPreviewPath;
     }
 
     const mapChipImage = url => {
       if (typeof url !== "string") return url;
+      // The custom sprite files themselves are already the correct targets.
+      if (url.startsWith(spriteRoot)) return url;
       const path = url.split("?")[0].toLowerCase();
       if (!path.includes(itemName.toLowerCase())) return url;
       if (path.includes("/preview/") || path.endsWith("/" + itemName.toLowerCase() + ".png")) {
@@ -3880,7 +3882,7 @@
     // builds its request; replacing window.fetch is too late for this path.
     let originalCommonFetch;
     try { originalCommonFetch = CommonFetch; } catch {}
-    if (typeof originalCommonFetch === "function" && !originalCommonFetch.__bcShitChipCollarHook) {
+    if (typeof originalCommonFetch === "function" && !originalCommonFetch.__bcShitChipHook) {
       const wrappedCommonFetch = function (input, options) {
         const requestUrl = typeof input === "string" || input instanceof URL
           ? String(input)
@@ -3911,14 +3913,14 @@
         }
         return originalCommonFetch.call(this, mappedRequest);
       };
-      Object.defineProperty(wrappedCommonFetch, "__bcShitChipCollarHook", { value: true });
+      Object.defineProperty(wrappedCommonFetch, "__bcShitChipHook", { value: true });
       CommonFetch = wrappedCommonFetch;
       window.CommonFetch = wrappedCommonFetch;
     }
 
     // R134's ImageCache fetches image bytes before decoding them. Intercept
     // fetch itself; changing Image.src alone cannot redirect that request.
-    if (!window.__bcShitChipCollarFetchHook) {
+    if (!window.__bcShitChipFetchHook) {
       const originalFetch = window.fetch;
       window.fetch = function (input, init) {
         const requestUrl = typeof input === "string" ? input
@@ -3944,7 +3946,7 @@
           cache: "no-store"
         });
       };
-      window.__bcShitChipCollarFetchHook = true;
+      window.__bcShitChipFetchHook = true;
     }
 
     // Final browser boundary: the R134 image cache can retain its own loader
@@ -3955,7 +3957,7 @@
     if (!imageSrcDescriptor?.get || !imageSrcDescriptor?.set || !imageSrcDescriptor.configurable) {
       throw new Error("The browser image src setter cannot be safely intercepted.");
     }
-    if (!imagePrototype.__bcShitChipCollarSrcHook) {
+    if (!imagePrototype.__bcShitChipSrcHook) {
       Object.defineProperty(imagePrototype, "src", {
         configurable: imageSrcDescriptor.configurable,
         enumerable: imageSrcDescriptor.enumerable,
@@ -3964,7 +3966,7 @@
           return imageSrcDescriptor.set.call(this, mapChipImage(value));
         }
       });
-      Object.defineProperty(imagePrototype, "__bcShitChipCollarSrcHook", { value: true });
+      Object.defineProperty(imagePrototype, "__bcShitChipSrcHook", { value: true });
     }
 
     // DrawImageEx resolves string sources through DrawGetImage. Intercept that
@@ -3974,11 +3976,11 @@
     if (typeof originalDrawGetImage !== "function") {
       throw new Error("The game's DrawGetImage function is unavailable.");
     }
-    if (!originalDrawGetImage.__bcShitChipCollarHook) {
+    if (!originalDrawGetImage.__bcShitChipHook) {
       const wrappedDrawGetImage = function (source, ...args) {
         return originalDrawGetImage.call(this, mapChipImage(source), ...args);
       };
-      Object.defineProperty(wrappedDrawGetImage, "__bcShitChipCollarHook", { value: true });
+      Object.defineProperty(wrappedDrawGetImage, "__bcShitChipHook", { value: true });
       DrawGetImage = wrappedDrawGetImage;
     }
 
@@ -3990,7 +3992,7 @@
     if (typeof originalDrawAssetPreview !== "function") {
       throw new Error("The native asset preview renderer is unavailable.");
     }
-    if (!originalDrawAssetPreview.__bcShitChipCollarHook) {
+    if (!originalDrawAssetPreview.__bcShitChipHook) {
       const wrappedDrawAssetPreview = function (X, Y, A, Options) {
         if (!A || A.Name !== itemName) {
           return originalDrawAssetPreview.call(this, X, Y, A, Options);
@@ -4011,7 +4013,7 @@
           Disabled, Icons, Width, Height
         });
       };
-      Object.defineProperty(wrappedDrawAssetPreview, "__bcShitChipCollarHook", { value: true });
+      Object.defineProperty(wrappedDrawAssetPreview, "__bcShitChipHook", { value: true });
       DrawAssetPreview = wrappedDrawAssetPreview;
     }
 
@@ -4021,11 +4023,11 @@
     if (typeof originalDrawPreviewBox !== "function") {
       throw new Error("The game's DrawPreviewBox function is unavailable.");
     }
-    if (!originalDrawPreviewBox.__bcShitChipCollarHook) {
+    if (!originalDrawPreviewBox.__bcShitChipHook) {
       const wrappedDrawPreviewBox = function (X, Y, path, Description, Options) {
         return originalDrawPreviewBox.call(this, X, Y, mapChipImage(path), Description, Options);
       };
-      Object.defineProperty(wrappedDrawPreviewBox, "__bcShitChipCollarHook", { value: true });
+      Object.defineProperty(wrappedDrawPreviewBox, "__bcShitChipHook", { value: true });
       window.DrawPreviewBox = wrappedDrawPreviewBox;
     }
 
@@ -4036,11 +4038,11 @@
     if (typeof originalDrawImageResize !== "function") {
       throw new Error("The game's DrawImageResize function is unavailable.");
     }
-    if (!originalDrawImageResize.__bcShitChipCollarHook) {
+    if (!originalDrawImageResize.__bcShitChipHook) {
       const wrappedDrawImageResize = function (path, ...args) {
         return originalDrawImageResize.call(this, mapChipImage(path), ...args);
       };
-      Object.defineProperty(wrappedDrawImageResize, "__bcShitChipCollarHook", { value: true });
+      Object.defineProperty(wrappedDrawImageResize, "__bcShitChipHook", { value: true });
       window.DrawImageResize = wrappedDrawImageResize;
     }
 
@@ -4051,23 +4053,23 @@
     if (!drawImageCache || typeof drawImageCache.get !== "function") {
       throw new Error("The game's drawing image cache is unavailable.");
     }
-    if (!drawImageCache.__bcShitChipCollarGetHook) {
+    if (!drawImageCache.__bcShitChipGetHook) {
       const originalDrawCacheGet = drawImageCache.get;
       drawImageCache.get = function (url, ...args) {
         return originalDrawCacheGet.call(this, mapChipImage(url), ...args);
       };
-      Object.defineProperty(drawImageCache, "__bcShitChipCollarGetHook", { value: true });
+      Object.defineProperty(drawImageCache, "__bcShitChipGetHook", { value: true });
     }
 
     // Other ImageCache instances can also request worn-item textures.
     // Keep their redirect as well.
     const imageCachePrototype = game.imageCacheClass.prototype;
-    if (!imageCachePrototype.__bcShitChipCollarGetHook) {
+    if (!imageCachePrototype.__bcShitChipGetHook) {
       const originalGet = imageCachePrototype.get;
       imageCachePrototype.get = function (url, ...args) {
         return originalGet.call(this, mapChipImage(url), ...args);
       };
-      Object.defineProperty(imageCachePrototype, "__bcShitChipCollarGetHook", {
+      Object.defineProperty(imageCachePrototype, "__bcShitChipGetHook", {
         value: true,
         configurable: false
       });
@@ -4107,11 +4109,11 @@
 
     if (!window.AssetGet("Female3DCG", "ItemNeck", itemName)) {
       const templateLayer = template.Layer[0];
-      // Move the Chip Collar 20 pixels down from the template's original vertical position.
+      // Move the Chip 25 pixels down from the template's original vertical position.
       const collarTopBase = Number.isFinite(templateLayer.Top)
         ? templateLayer.Top
         : Number.isFinite(template.Top) ? template.Top : 0;
-      const collarTop = collarTopBase + 20;
+      const collarTop = collarTopBase + 25;
       const collarLayers = [
         { ...templateLayer, Name: "Main", Priority: 50, Top: collarTop, HasType: false },
         { ...templateLayer, Name: "Overlay", Priority: 51, Top: collarTop, HasType: false }
@@ -4134,7 +4136,7 @@
 
     const registeredAsset = window.AssetGet("Female3DCG", "ItemNeck", itemName);
     if (!registeredAsset) {
-      throw new Error("AssetAdd completed but ChipCollar was not present in AssetGet.");
+      throw new Error("AssetAdd completed but Chip was not present in AssetGet.");
     }
     registeredAsset.Description = description;
     registeredAsset.DescriptionPlural = description;
@@ -4143,7 +4145,7 @@
     const registeredTopBase = Number.isFinite(template.Layer[0].Top)
       ? template.Layer[0].Top
       : Number.isFinite(template.Top) ? template.Top : 0;
-    const registeredTop = registeredTopBase + 20;
+    const registeredTop = registeredTopBase + 25;
     registeredAsset.Layer?.forEach((layer, index) => {
       if (!layer) return;
       layer.Priority = index === 0 ? 50 : index === 1 ? 51 : layer.Priority;
@@ -4162,7 +4164,7 @@
       [itemName + "Overlay"]: "Overlay",
       ["ItemNeck" + itemName + "Overlay"]: "Overlay"
     };
-    if (typeof window.TextGet === "function" && !window.__bcShitChipCollarTextGetHook) {
+    if (typeof window.TextGet === "function" && !window.__bcShitChipTextGetHook) {
       const originalTextGet = window.TextGet;
       window.TextGet = function (key, ...args) {
         if (typeof key === "string" && Object.prototype.hasOwnProperty.call(textValues, key)) {
@@ -4170,12 +4172,12 @@
         }
         return originalTextGet.call(this, key, ...args);
       };
-      window.__bcShitChipCollarTextGetHook = true;
+      window.__bcShitChipTextGetHook = true;
     }
     let textCacheClass;
     try { if (typeof TextCache === "function") textCacheClass = TextCache; } catch {}
     if (textCacheClass?.prototype && typeof textCacheClass.prototype.get === "function" &&
-        !textCacheClass.prototype.__bcShitChipCollarHook) {
+        !textCacheClass.prototype.__bcShitChipHook) {
       const originalGet = textCacheClass.prototype.get;
       textCacheClass.prototype.get = function (key, ...args) {
         if (typeof key === "string" && Object.prototype.hasOwnProperty.call(textValues, key)) {
@@ -4183,7 +4185,7 @@
         }
         return originalGet.call(this, key, ...args);
       };
-      Object.defineProperty(textCacheClass.prototype, "__bcShitChipCollarHook", { value: true });
+      Object.defineProperty(textCacheClass.prototype, "__bcShitChipHook", { value: true });
     }
     let layerNames;
     try { if (typeof ItemColorLayerNames !== "undefined") layerNames = ItemColorLayerNames; } catch {}
@@ -4206,7 +4208,7 @@
     const player = window.Player;
     if (!player || !Array.isArray(player.Inventory) ||
         typeof window.InventoryItemCreate !== "function") {
-      throw new Error("Chip Collar registered, but the player's inventory was not ready.");
+      throw new Error("Chip registered, but the player's inventory was not ready.");
     }
     const alreadyOwned = player.Inventory.some(item =>
       item && item.Name === itemName && item.Group === "ItemNeck"
@@ -4218,7 +4220,7 @@
       // the registered asset's inventory item directly instead.
       const inventoryItem = window.InventoryItemCreate(player, "ItemNeck", itemName);
       if (!inventoryItem) {
-        throw new Error("Could not create the Chip Collar inventory item from its registered asset.");
+        throw new Error("Could not create the Chip inventory item from its registered asset.");
       }
       player.Inventory.push(inventoryItem);
       if (typeof window.ServerPlayerInventorySync === "function") {
@@ -4226,10 +4228,10 @@
       }
     }
     if (!player.Inventory.some(item => item && item.Name === itemName && item.Group === "ItemNeck")) {
-      throw new Error("Chip Collar inventory entry was not retained.");
+      throw new Error("Chip inventory entry was not retained.");
     }
 
-    window.__bcShitChipCollarInstalled = true;
+    window.__bcShitChipInstalled = true;
     player.MustDraw = true;
     if (typeof window.CharacterLoadCanvasAll === "function") {
       try { window.CharacterLoadCanvasAll(); } catch (error) {
@@ -4240,6 +4242,6 @@
   } catch (error) {
     void error;
   } finally {
-    delete window.__bcShitChipCollarInstalling;
+    delete window.__bcShitChipInstalling;
   }
 })();
