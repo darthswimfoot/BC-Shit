@@ -4108,8 +4108,8 @@
     if (!window.AssetGet("Female3DCG", "ItemNeck", itemName)) {
       const templateLayer = template.Layer[0];
       const collarLayers = [
-        { ...templateLayer, Name: "Main", Priority: 8, HasType: false },
-        { ...templateLayer, Name: "Overlay", Priority: 9, HasType: false }
+        { ...templateLayer, Name: "Main", Priority: 108, HasType: false },
+        { ...templateLayer, Name: "Overlay", Priority: 109, HasType: false }
       ];
       const assetData = {
         ...rawTemplate,
