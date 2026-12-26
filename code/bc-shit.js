@@ -3870,31 +3870,12 @@
       if (url.startsWith(spriteRoot)) return url;
       const path = url.split("?")[0].toLowerCase();
       if (!path.includes(itemName.toLowerCase())) return url;
-      if (path.includes("/preview/") || path.endsWith("/" + itemName.toLowerCase() + ".png")) {
+      if (path.includes("/preview/")) {
         return previewTextureUrl;
       }
       if (path.includes("overlay")) return overlayTextureUrl;
       return mainTextureUrl;
     };
-
-    // R134 registers the source used by each character while building its
-    // appearance canvas. The cache requests below are rewritten to jsDelivr,
-    // so give the draw tracker that same rewritten source; otherwise it tracks
-    // the original game URL while the image cache loads a different URL.
-    let originalCommonDrawMarkDrawnAsset;
-    try { originalCommonDrawMarkDrawnAsset = CommonDrawMarkDrawnAsset; } catch {}
-    if (typeof originalCommonDrawMarkDrawnAsset === "function" &&
-        !originalCommonDrawMarkDrawnAsset.__bcShitChipHook) {
-      const wrappedCommonDrawMarkDrawnAsset = function (character, source, ...args) {
-        // Keep the game's original Assets/... path here. R134 uses that path
-        // to associate the source with the character's worn asset; URL
-        // redirection belongs at the image-fetch/cache boundary instead.
-        return originalCommonDrawMarkDrawnAsset.call(this, character, source, ...args);
-      };
-      Object.defineProperty(wrappedCommonDrawMarkDrawnAsset, "__bcShitChipHook", { value: true });
-      CommonDrawMarkDrawnAsset = wrappedCommonDrawMarkDrawnAsset;
-      window.CommonDrawMarkDrawnAsset = wrappedCommonDrawMarkDrawnAsset;
-    }
 
     // R134 routes image downloads through CommonFetch, which owns the
     // ImageCache request/retry path. Rewrite the URL here, before that loader
@@ -3968,68 +3949,6 @@
       window.__bcShitChipFetchHook = true;
     }
 
-    // Final browser boundary: the R134 image cache can retain its own loader
-    // references, but every HTMLImageElement URL is assigned through this setter.
-    const imagePrototype = window.HTMLImageElement?.prototype;
-    const imageSrcDescriptor = imagePrototype &&
-      Object.getOwnPropertyDescriptor(imagePrototype, "src");
-    if (!imageSrcDescriptor?.get || !imageSrcDescriptor?.set || !imageSrcDescriptor.configurable) {
-      throw new Error("The browser image src setter cannot be safely intercepted.");
-    }
-    if (!imagePrototype.__bcShitChipSrcHook) {
-      Object.defineProperty(imagePrototype, "src", {
-        configurable: imageSrcDescriptor.configurable,
-        enumerable: imageSrcDescriptor.enumerable,
-        get: imageSrcDescriptor.get,
-        set(value) {
-          const mappedValue = mapChipImage(value);
-          const isChipTexture = mappedValue === mainTextureUrl || mappedValue === overlayTextureUrl;
-          if (isChipTexture) {
-            const refreshChipWearers = () => {
-              const characters = [
-                ...(Array.isArray(window.Character) ? window.Character : []),
-                ...(window.Player ? [window.Player] : [])
-              ];
-              for (const character of characters) {
-                if (!character?.Appearance?.some(item =>
-                  item?.Asset?.Name === itemName && item?.Asset?.Group?.Name === "ItemNeck"
-                )) continue;
-                if (typeof CharacterLoadCanvas === "function") {
-                  CharacterLoadCanvas(character);
-                } else {
-                  character.MustDraw = true;
-                }
-              }
-            };
-            this.addEventListener("load", refreshChipWearers, { once: true });
-            this.addEventListener("error", () => {
-              this.removeEventListener("load", refreshChipWearers);
-            }, { once: true });
-            const result = imageSrcDescriptor.set.call(this, mappedValue);
-            if (this.complete && this.naturalWidth > 0) refreshChipWearers();
-            return result;
-          }
-          return imageSrcDescriptor.set.call(this, mappedValue);
-        }
-      });
-      Object.defineProperty(imagePrototype, "__bcShitChipSrcHook", { value: true });
-    }
-
-    // DrawImageEx resolves string sources through DrawGetImage. Intercept that
-    // exact entry point before the game's DrawCacheImage lookup and Image.src.
-    let originalDrawGetImage;
-    try { originalDrawGetImage = DrawGetImage; } catch {}
-    if (typeof originalDrawGetImage !== "function") {
-      throw new Error("The game's DrawGetImage function is unavailable.");
-    }
-    if (!originalDrawGetImage.__bcShitChipHook) {
-      const wrappedDrawGetImage = function (source, ...args) {
-        return originalDrawGetImage.call(this, mapChipImage(source), ...args);
-      };
-      Object.defineProperty(wrappedDrawGetImage, "__bcShitChipHook", { value: true });
-      DrawGetImage = wrappedDrawGetImage;
-    }
-
     // DrawAssetPreview constructs a game-hosted path internally. Replace that
     // renderer for this one asset so ChipIcon.png is passed directly to the
     // normal preview-box renderer; every other asset keeps the native renderer.
@@ -4090,35 +4009,6 @@
       };
       Object.defineProperty(wrappedDrawImageResize, "__bcShitChipHook", { value: true });
       window.DrawImageResize = wrappedDrawImageResize;
-    }
-
-    // Drawing.js sends preview requests through the live DrawImageCache instance.
-    // Wait for it above, then redirect the exact preview path before it enters
-    // the game's cache and browser loader.
-    const drawImageCache = DrawImageCache;
-    if (!drawImageCache || typeof drawImageCache.get !== "function") {
-      throw new Error("The game's drawing image cache is unavailable.");
-    }
-    if (!drawImageCache.__bcShitChipGetHook) {
-      const originalDrawCacheGet = drawImageCache.get;
-      drawImageCache.get = function (url, ...args) {
-        return originalDrawCacheGet.call(this, mapChipImage(url), ...args);
-      };
-      Object.defineProperty(drawImageCache, "__bcShitChipGetHook", { value: true });
-    }
-
-    // Other ImageCache instances can also request worn-item textures.
-    // Keep their redirect as well.
-    const imageCachePrototype = game.imageCacheClass.prototype;
-    if (!imageCachePrototype.__bcShitChipGetHook) {
-      const originalGet = imageCachePrototype.get;
-      imageCachePrototype.get = function (url, ...args) {
-        return originalGet.call(this, mapChipImage(url), ...args);
-      };
-      Object.defineProperty(imageCachePrototype, "__bcShitChipGetHook", {
-        value: true,
-        configurable: false
-      });
     }
 
     // Verify that all three exact, commit-pinned files load before adding the
