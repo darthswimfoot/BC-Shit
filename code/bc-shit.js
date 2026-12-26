@@ -4366,7 +4366,7 @@
       character.Dialog.push({
         ...playEntry,
         Stage: "0",
-        NextStage: "10",
+        NextStage: "ClubSlavePlay",
         Function: "",
         Prerequisite: "DialogBCShitManagementMistressRestrained()"
       });
