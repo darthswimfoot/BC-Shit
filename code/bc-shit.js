@@ -4107,8 +4107,7 @@
 
     if (!window.AssetGet("Female3DCG", "ItemNeck", itemName)) {
       const templateLayer = template.Layer[0];
-      // Bondage Club's Top coordinate increases downward, so subtract 100
-      // to move both collar layers 100 pixels upward.
+      // Keep the Chip Collar at the template's original vertical position (0 offset).
       const collarTopBase = Number.isFinite(templateLayer.Top)
         ? templateLayer.Top
         : Number.isFinite(template.Top) ? template.Top : 0;
