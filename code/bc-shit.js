@@ -4109,17 +4109,23 @@
 
     if (!window.AssetGet("Female3DCG", "ItemNeck", itemName)) {
       const templateLayer = template.Layer[0];
-      // Top is an asset-level coordinate in R134, not a layer-level coordinate.
-      const collarTopBase = Number.isFinite(template.Top) ? template.Top : 0;
-      const collarTop = collarTopBase + 25;
+      // R134 positions rendered images through each layer's DrawingTop map.
+      // Asset.Top is not used by the drawing pass after asset layers are flattened.
+      const offsetDrawingTop = drawingTop => {
+        if (drawingTop && typeof drawingTop === "object") {
+          return Object.fromEntries(Object.entries(drawingTop).map(([pose, value]) =>
+            [pose, Number.isFinite(value) ? value + 25 : value]
+          ));
+        }
+        return drawingTop;
+      };
       const collarLayers = [
-        { ...templateLayer, Name: "Main", Priority: 50, HasType: false },
-        { ...templateLayer, Name: "Overlay", Priority: 51, HasType: false }
+        { ...templateLayer, Name: "Main", Priority: 50, HasType: false, DrawingTop: offsetDrawingTop(templateLayer.DrawingTop) },
+        { ...templateLayer, Name: "Overlay", Priority: 51, HasType: false, DrawingTop: offsetDrawingTop(templateLayer.DrawingTop) }
       ];
       const assetData = {
         ...rawTemplate,
         Name: itemName,
-        Top: collarTop,
         Description: description,
         DescriptionPlural: description,
         Value: 0,
@@ -4140,12 +4146,19 @@
     registeredAsset.Description = description;
     registeredAsset.DescriptionPlural = description;
     registeredAsset.DefaultColor = ["#4D4D4D", "#FF0000"];
-    // Apply the physical vertical offset at the asset level (R134 reads Top here).
-    const registeredTopBase = Number.isFinite(template.Top) ? template.Top : 0;
-    registeredAsset.Top = registeredTopBase + 25;
+    // Apply the physical vertical offset to the actual rendered layer coordinates.
+    const offsetDrawingTop = drawingTop => {
+      if (drawingTop && typeof drawingTop === "object") {
+        return Object.fromEntries(Object.entries(drawingTop).map(([pose, value]) =>
+          [pose, Number.isFinite(value) ? value + 25 : value]
+        ));
+      }
+      return drawingTop;
+    };
     registeredAsset.Layer?.forEach((layer, index) => {
       if (!layer) return;
       layer.Priority = index === 0 ? 50 : index === 1 ? 51 : layer.Priority;
+      layer.DrawingTop = offsetDrawingTop(template.Layer[0].DrawingTop);
     });
 
 
