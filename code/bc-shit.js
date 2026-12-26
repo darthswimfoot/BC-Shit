@@ -4251,7 +4251,7 @@
     const room = window.CurrentScreen;
     const background = window[room + "Background"] || room;
     window[stateKey] = { character, room };
-    window.KidnapStart(character, background, 5, "DialogBCShitChallengeFightEnd()");
+    window.KidnapStart(character, background, 5, window.DialogBCShitChallengeFightEnd);
   };
 
   window.DialogBCShitChallengeFightEnd = () => {
