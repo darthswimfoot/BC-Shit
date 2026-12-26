@@ -4320,6 +4320,7 @@
   window.DialogBCShitManagementPlayWithSlave = () => {
     if (!mistressIsRestrained()) return;
     const slave = window.ManagementSub;
+    window.ManagementMistressAllowPlay = true;
     if (typeof window.CharacterSetCurrent === "function") {
       window.CharacterSetCurrent(slave);
     }
