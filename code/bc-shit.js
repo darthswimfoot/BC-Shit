@@ -3982,7 +3982,34 @@
         enumerable: imageSrcDescriptor.enumerable,
         get: imageSrcDescriptor.get,
         set(value) {
-          return imageSrcDescriptor.set.call(this, mapChipImage(value));
+          const mappedValue = mapChipImage(value);
+          const isChipTexture = mappedValue === mainTextureUrl || mappedValue === overlayTextureUrl;
+          if (isChipTexture) {
+            const refreshChipWearers = () => {
+              const characters = [
+                ...(Array.isArray(window.Character) ? window.Character : []),
+                ...(window.Player ? [window.Player] : [])
+              ];
+              for (const character of characters) {
+                if (!character?.Appearance?.some(item =>
+                  item?.Asset?.Name === itemName && item?.Asset?.Group?.Name === "ItemNeck"
+                )) continue;
+                if (typeof CharacterLoadCanvas === "function") {
+                  CharacterLoadCanvas(character);
+                } else {
+                  character.MustDraw = true;
+                }
+              }
+            };
+            this.addEventListener("load", refreshChipWearers, { once: true });
+            this.addEventListener("error", () => {
+              this.removeEventListener("load", refreshChipWearers);
+            }, { once: true });
+            const result = imageSrcDescriptor.set.call(this, mappedValue);
+            if (this.complete && this.naturalWidth > 0) refreshChipWearers();
+            return result;
+          }
+          return imageSrcDescriptor.set.call(this, mappedValue);
         }
       });
       Object.defineProperty(imagePrototype, "__bcShitChipSrcHook", { value: true });
