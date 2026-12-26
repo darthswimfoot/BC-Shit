@@ -4351,34 +4351,98 @@
     }
   };
 
+  const slavePlayStage = "BCShitManagementSlavePlay";
+  const slavePlayOptions = [
+    {
+      Option: "(Tickle her.)",
+      Result: "(You tickle her ribs and tummy. She laughs and squirms a little.)"
+    },
+    {
+      Option: "(Kiss her.)",
+      Result: "(You share a slow kiss. She giggles.)"
+    },
+    {
+      Option: "(Fondle her breast.)",
+      Result: "(You fondle her breast. She moans softly and blushes.)"
+    },
+    {
+      Option: "(Slap her.)",
+      Result: "(You slap her face. She bows her head.)"
+    },
+    {
+      Option: "(Spank her.)",
+      Result: "(You spank her. She sharply inhales.)"
+    },
+    {
+      Option: "(Masturbate her.)",
+      Result: "(You touch her intimately as she focuses on resisting the pleasure.)"
+    }
+  ];
+
   const syncManagementSlaveOptions = character => {
     if (!character || character !== window.ManagementSub ||
         !Array.isArray(character.Dialog)) return;
 
+    // Remove only our injected menu entries so rebuilding the dialog is safe.
+    character.Dialog = character.Dialog.filter(entry =>
+      !entry?.__bcShitManagementSlavePlayEntry);
+
     if (!mistressIsRestrained()) return;
 
     const playEntries = character.Dialog.filter(entry =>
-      entry?.Stage === "0" && entry?.Option === "(Play with her.)");
+      String(entry?.Stage) === "0" && entry?.Option === "(Play with her.)");
     if (playEntries.length) {
       const playEntry = playEntries[0];
       character.Dialog = character.Dialog.filter(entry =>
-        !(entry?.Stage === "0" && entry?.Option === "(Play with her.)"));
+        !(String(entry?.Stage) === "0" && entry?.Option === "(Play with her.)"));
       character.Dialog.push({
         ...playEntry,
         Stage: "0",
-        NextStage: "ClubSlavePlay",
+        NextStage: slavePlayStage,
         Function: "",
         Prerequisite: "DialogBCShitManagementMistressRestrained()"
       });
     }
 
     for (const entry of character.Dialog) {
-      if (entry?.Stage === "0" && entry?.Option === "(Release her.)") {
+      if (String(entry?.Stage) === "0" && entry?.Option === "(Release her.)") {
         entry.NextStage = "0";
         entry.Function = "DialogBCShitManagementReleaseSlave()";
         entry.Prerequisite = "DialogBCShitManagementMistressRestrained()";
       }
     }
+
+    for (const option of slavePlayOptions) {
+      character.Dialog.push({
+        Stage: slavePlayStage,
+        Option: option.Option,
+        Result: option.Result,
+        NextStage: slavePlayStage,
+        Function: "",
+        Prerequisite: "",
+        __bcShitManagementSlavePlayEntry: true
+      });
+    }
+
+    character.Dialog.push({
+      Stage: slavePlayStage,
+      Option: "(Stop playing.)",
+      Result: "(You take a step back.)",
+      NextStage: "0",
+      Function: "",
+      Prerequisite: "",
+      __bcShitManagementSlavePlayEntry: true
+    });
+
+    character.Dialog.push({
+      Stage: slavePlayStage,
+      Option: "(Leave her.)",
+      Result: "",
+      NextStage: "",
+      Function: "DialogLeave()",
+      Prerequisite: "",
+      __bcShitManagementSlavePlayEntry: true
+    });
   };
 
   if (typeof window.CharacterSetCurrent === "function") {
