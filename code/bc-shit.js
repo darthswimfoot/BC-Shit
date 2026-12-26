@@ -4109,18 +4109,17 @@
 
     if (!window.AssetGet("Female3DCG", "ItemNeck", itemName)) {
       const templateLayer = template.Layer[0];
-      // Move the Chip 25 pixels down from the template's original vertical position.
-      const collarTopBase = Number.isFinite(templateLayer.Top)
-        ? templateLayer.Top
-        : Number.isFinite(template.Top) ? template.Top : 0;
+      // Top is an asset-level coordinate in R134, not a layer-level coordinate.
+      const collarTopBase = Number.isFinite(template.Top) ? template.Top : 0;
       const collarTop = collarTopBase + 25;
       const collarLayers = [
-        { ...templateLayer, Name: "Main", Priority: 50, Top: collarTop, HasType: false },
-        { ...templateLayer, Name: "Overlay", Priority: 51, Top: collarTop, HasType: false }
+        { ...templateLayer, Name: "Main", Priority: 50, HasType: false },
+        { ...templateLayer, Name: "Overlay", Priority: 51, HasType: false }
       ];
       const assetData = {
         ...rawTemplate,
         Name: itemName,
+        Top: collarTop,
         Description: description,
         DescriptionPlural: description,
         Value: 0,
@@ -4141,15 +4140,12 @@
     registeredAsset.Description = description;
     registeredAsset.DescriptionPlural = description;
     registeredAsset.DefaultColor = ["#4D4D4D", "#FF0000"];
-    // Also apply the requested values if the asset was already registered.
-    const registeredTopBase = Number.isFinite(template.Layer[0].Top)
-      ? template.Layer[0].Top
-      : Number.isFinite(template.Top) ? template.Top : 0;
-    const registeredTop = registeredTopBase + 25;
+    // Apply the physical vertical offset at the asset level (R134 reads Top here).
+    const registeredTopBase = Number.isFinite(template.Top) ? template.Top : 0;
+    registeredAsset.Top = registeredTopBase + 25;
     registeredAsset.Layer?.forEach((layer, index) => {
       if (!layer) return;
       layer.Priority = index === 0 ? 50 : index === 1 ? 51 : layer.Priority;
-      layer.Top = registeredTop;
     });
 
 
