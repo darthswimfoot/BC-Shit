@@ -4107,9 +4107,15 @@
 
     if (!window.AssetGet("Female3DCG", "ItemNeck", itemName)) {
       const templateLayer = template.Layer[0];
+      // Bondage Club's Top coordinate increases downward, so subtract 100
+      // to move both collar layers 100 pixels upward.
+      const collarTopBase = Number.isFinite(templateLayer.Top)
+        ? templateLayer.Top
+        : Number.isFinite(template.Top) ? template.Top : 0;
+      const collarTop = collarTopBase - 100;
       const collarLayers = [
-        { ...templateLayer, Name: "Main", Priority: 108, HasType: false },
-        { ...templateLayer, Name: "Overlay", Priority: 109, HasType: false }
+        { ...templateLayer, Name: "Main", Priority: 50, Top: collarTop, HasType: false },
+        { ...templateLayer, Name: "Overlay", Priority: 51, Top: collarTop, HasType: false }
       ];
       const assetData = {
         ...rawTemplate,
@@ -4134,6 +4140,16 @@
     registeredAsset.Description = description;
     registeredAsset.DescriptionPlural = description;
     registeredAsset.DefaultColor = ["#4D4D4D", "#FF0000"];
+    // Also apply the requested values if the asset was already registered.
+    const registeredTopBase = Number.isFinite(template.Layer[0].Top)
+      ? template.Layer[0].Top
+      : Number.isFinite(template.Top) ? template.Top : 0;
+    const registeredTop = registeredTopBase - 100;
+    registeredAsset.Layer?.forEach((layer, index) => {
+      if (!layer) return;
+      layer.Priority = index === 0 ? 50 : index === 1 ? 51 : layer.Priority;
+      layer.Top = registeredTop;
+    });
 
 
     // Supply the display names locally; no extra translation or sprite files
