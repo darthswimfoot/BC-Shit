@@ -4448,18 +4448,16 @@
   if (typeof window.CharacterSetCurrent === "function") {
     const originalSetCurrent = window.CharacterSetCurrent;
     window.CharacterSetCurrent = function (character, ...args) {
-      const result = originalSetCurrent.call(this, character, ...args);
       syncManagementSlaveOptions(character);
-      return result;
+      return originalSetCurrent.call(this, character, ...args);
     };
   }
 
   if (typeof window.CharacterBuildDialog === "function") {
     const originalBuildDialog = window.CharacterBuildDialog;
     window.CharacterBuildDialog = function (character, ...args) {
-      const result = originalBuildDialog.call(this, character, ...args);
       syncManagementSlaveOptions(character);
-      return result;
+      return originalBuildDialog.call(this, character, ...args);
     };
   }
 
