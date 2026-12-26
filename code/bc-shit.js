@@ -3886,9 +3886,10 @@
     if (typeof originalCommonDrawMarkDrawnAsset === "function" &&
         !originalCommonDrawMarkDrawnAsset.__bcShitChipHook) {
       const wrappedCommonDrawMarkDrawnAsset = function (character, source, ...args) {
-        return originalCommonDrawMarkDrawnAsset.call(
-          this, character, mapChipImage(source), ...args
-        );
+        // Keep the game's original Assets/... path here. R134 uses that path
+        // to associate the source with the character's worn asset; URL
+        // redirection belongs at the image-fetch/cache boundary instead.
+        return originalCommonDrawMarkDrawnAsset.call(this, character, source, ...args);
       };
       Object.defineProperty(wrappedCommonDrawMarkDrawnAsset, "__bcShitChipHook", { value: true });
       CommonDrawMarkDrawnAsset = wrappedCommonDrawMarkDrawnAsset;
