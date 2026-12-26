@@ -3877,6 +3877,40 @@
       return mainTextureUrl;
     };
 
+    // When a custom Chip texture finishes loading, R134's filename-based
+    // DrawRefreshCharacterForImage check may not recognize it as the Chip
+    // asset (the repository sprite filenames differ from the asset name).
+    // Explicitly invalidate characters currently wearing Chip so the next
+    // draw uses the newly loaded texture instead of waiting for room re-entry.
+    let originalDrawRefreshCharacterForImage;
+    try { originalDrawRefreshCharacterForImage = DrawRefreshCharacterForImage; } catch {}
+    if (typeof originalDrawRefreshCharacterForImage === "function" &&
+        !originalDrawRefreshCharacterForImage.__bcShitChipHook) {
+      const wrappedDrawRefreshCharacterForImage = function (img, ...args) {
+        const result = originalDrawRefreshCharacterForImage.call(this, img, ...args);
+        const imageUrl = typeof img === "string" ? img
+          : img?.src || img?.url || img?.currentSrc || "";
+        if (typeof imageUrl === "string" &&
+            (imageUrl.startsWith(spriteRoot) ||
+             /(?:^|\\/)Chip(?:2)?\\.png(?:[?#]|$)/i.test(imageUrl))) {
+          const characters = [
+            ...(Array.isArray(window.Character) ? window.Character : []),
+            ...(window.Player ? [window.Player] : [])
+          ];
+          for (const character of characters) {
+            if (character?.Appearance?.some(item =>
+              item?.Asset?.Name === itemName && item?.Asset?.Group?.Name === "ItemNeck"
+            )) {
+              character.MustDraw = true;
+            }
+          }
+        }
+        return result;
+      };
+      Object.defineProperty(wrappedDrawRefreshCharacterForImage, "__bcShitChipHook", { value: true });
+      DrawRefreshCharacterForImage = wrappedDrawRefreshCharacterForImage;
+    }
+
     // R134 routes image downloads through CommonFetch, which owns the
     // ImageCache request/retry path. Rewrite the URL here, before that loader
     // builds its request; replacing window.fetch is too late for this path.
