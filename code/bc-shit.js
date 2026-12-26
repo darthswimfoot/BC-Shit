@@ -3877,37 +3877,22 @@
       return mainTextureUrl;
     };
 
-    // When a custom Chip texture finishes loading, R134's filename-based
-    // DrawRefreshCharacterForImage check may not recognize it as the Chip
-    // asset (the repository sprite filenames differ from the asset name).
-    // Explicitly invalidate characters currently wearing Chip so the next
-    // draw uses the newly loaded texture instead of waiting for room re-entry.
-    let originalDrawRefreshCharacterForImage;
-    try { originalDrawRefreshCharacterForImage = DrawRefreshCharacterForImage; } catch {}
-    if (typeof originalDrawRefreshCharacterForImage === "function" &&
-        !originalDrawRefreshCharacterForImage.__bcShitChipHook) {
-      const wrappedDrawRefreshCharacterForImage = function (img, ...args) {
-        const result = originalDrawRefreshCharacterForImage.call(this, img, ...args);
-        const imageUrl = typeof img === "string" ? img
-          : img?.src || img?.url || img?.currentSrc || "";
-        if (typeof imageUrl === "string" &&
-            imageUrl.startsWith(spriteRoot)) {
-          const characters = [
-            ...(Array.isArray(window.Character) ? window.Character : []),
-            ...(window.Player ? [window.Player] : [])
-          ];
-          for (const character of characters) {
-            if (character?.Appearance?.some(item =>
-              item?.Asset?.Name === itemName && item?.Asset?.Group?.Name === "ItemNeck"
-            )) {
-              character.MustDraw = true;
-            }
-          }
-        }
-        return result;
+    // R134 registers the source used by each character while building its
+    // appearance canvas. The cache requests below are rewritten to jsDelivr,
+    // so give the draw tracker that same rewritten source; otherwise it tracks
+    // the original game URL while the image cache loads a different URL.
+    let originalCommonDrawMarkDrawnAsset;
+    try { originalCommonDrawMarkDrawnAsset = CommonDrawMarkDrawnAsset; } catch {}
+    if (typeof originalCommonDrawMarkDrawnAsset === "function" &&
+        !originalCommonDrawMarkDrawnAsset.__bcShitChipHook) {
+      const wrappedCommonDrawMarkDrawnAsset = function (character, source, ...args) {
+        return originalCommonDrawMarkDrawnAsset.call(
+          this, character, mapChipImage(source), ...args
+        );
       };
-      Object.defineProperty(wrappedDrawRefreshCharacterForImage, "__bcShitChipHook", { value: true });
-      DrawRefreshCharacterForImage = wrappedDrawRefreshCharacterForImage;
+      Object.defineProperty(wrappedCommonDrawMarkDrawnAsset, "__bcShitChipHook", { value: true });
+      CommonDrawMarkDrawnAsset = wrappedCommonDrawMarkDrawnAsset;
+      window.CommonDrawMarkDrawnAsset = wrappedCommonDrawMarkDrawnAsset;
     }
 
     // R134 routes image downloads through CommonFetch, which owns the
