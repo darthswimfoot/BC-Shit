@@ -4190,3 +4190,114 @@
     delete window.__bcShitChipInstalling;
   }
 })();
+
+
+// NPC challenge fights: use the game's native Kidnap minigame.
+(() => {
+  "use strict";
+  if (window.__bcShitChallengeFightInstalled) return;
+
+  const entryFlag = "BCShitChallengeFight";
+  const stateKey = "__bcShitChallengeFightState";
+  const originalCharacterSetCurrent =
+    typeof window.CharacterSetCurrent === "function" ? window.CharacterSetCurrent : null;
+  const originalCharacterBuildDialog =
+    typeof window.CharacterBuildDialog === "function" ? window.CharacterBuildDialog : null;
+
+  const isChallengeNpcEligible = character => {
+    if (!character || character === window.Player || character.ID === 0) return false;
+    if (window.CurrentModule !== "Room" || !window.CurrentScreen ||
+        window.CurrentScreen === "Private" || window.CurrentScreen === "KidnapLeague") return false;
+    if (Array.isArray(window.PrivateCharacter) && window.PrivateCharacter.includes(character)) return false;
+    const accountName = String(character.AccountName || "");
+    if (!accountName.startsWith("NPC_") || /Random/i.test(accountName) ||
+        /^NPC_Private_/i.test(accountName)) return false;
+    if (character.Stage === "BCShitMindControl" ||
+        character.Dialog?.some(entry => entry?.BCShitMindControl)) return false;
+    if (character.IsOwnedByPlayer?.() || character.Owner === window.Player?.Name) return false;
+    return !character.AllowItem;
+  };
+
+  const syncChallengeDialog = character => {
+    if (!character || !Array.isArray(character.Dialog)) return;
+    const originalEntries = character.Dialog.filter(entry => !entry?.[entryFlag]);
+    character.Dialog = originalEntries;
+    if (!isChallengeNpcEligible(character)) return;
+
+    const stages = new Set(originalEntries
+      .map(entry => entry?.Stage)
+      .filter(stage => stage != null && String(stage) !== ""));
+    if (character.Stage != null && String(character.Stage) !== "") stages.add(character.Stage);
+    for (const stage of stages) {
+      character.Dialog.push({
+        Stage: String(stage),
+        Option: "(Challenge to a fight.)",
+        Result: "...",
+        NextStage: String(stage),
+        Function: "DialogBCShitChallengeFightStart()",
+        Prerequisite: "DialogBCShitChallengeFightCanShow()",
+        [entryFlag]: true
+      });
+    }
+  };
+
+  window.DialogBCShitChallengeFightCanShow = () =>
+    isChallengeNpcEligible(window.CurrentCharacter);
+
+  window.DialogBCShitChallengeFightStart = () => {
+    const character = window.CurrentCharacter;
+    if (!isChallengeNpcEligible(character) ||
+        typeof window.KidnapStart !== "function") return;
+    const room = window.CurrentScreen;
+    const background = window[room + "Background"] || room;
+    window[stateKey] = { character, room };
+    window.KidnapStart(character, background, 5, "DialogBCShitChallengeFightEnd()");
+  };
+
+  window.DialogBCShitChallengeFightEnd = () => {
+    const state = window[stateKey];
+    if (!state) return;
+    delete window[stateKey];
+
+    const character = state.character;
+    const won = window.KidnapVictory === true;
+    if (won && character) {
+      character.AllowItem = true;
+      character.MustDraw = true;
+      if (typeof window.CharacterRefresh === "function") {
+        window.CharacterRefresh(character, false);
+      }
+    }
+
+    if (typeof window.CommonSetScreen === "function") {
+      window.CommonSetScreen("Room", state.room);
+    }
+    if (character && typeof window.CharacterSetCurrent === "function") {
+      window.CharacterSetCurrent(character);
+      if (typeof window.CharacterRefreshDialog === "function") {
+        window.CharacterRefreshDialog(character);
+      }
+      if (typeof window.DialogChangeMode === "function") {
+        window.DialogChangeMode("dialog");
+      }
+    }
+  };
+
+  if (originalCharacterBuildDialog) {
+    window.CharacterBuildDialog = function (character, ...args) {
+      const result = originalCharacterBuildDialog.apply(this, [character, ...args]);
+      syncChallengeDialog(character);
+      return result;
+    };
+  }
+
+  if (originalCharacterSetCurrent) {
+    window.CharacterSetCurrent = function (character, ...args) {
+      const result = originalCharacterSetCurrent.apply(this, [character, ...args]);
+      syncChallengeDialog(character);
+      return result;
+    };
+  }
+
+  window.__bcShitChallengeFightInstalled = true;
+})();
