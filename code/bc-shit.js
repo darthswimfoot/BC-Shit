@@ -4339,16 +4339,10 @@
         window.CharacterRefresh(slave, false);
       }
     }
-    slave.Stage = "0";
+
+    // Keep the current dialogue/result intact; the next dialogue rebuild omits Release her.
+    slave.__bcShitManagementSlaveReleased = true;
     slave.MustDraw = true;
-    if (typeof window.CharacterRefreshDialog === "function" &&
-        window.CurrentCharacter === slave) {
-      window.CharacterRefreshDialog(slave);
-    }
-    if (typeof window.DialogChangeMode === "function" &&
-        window.CurrentCharacter === slave) {
-      window.DialogChangeMode("dialog");
-    }
   };
 
   const slavePlayStage = "BCShitManagementSlavePlay";
@@ -4398,17 +4392,26 @@
       character.Dialog.push({
         ...playEntry,
         Stage: "0",
+        Result: "(You start to play with " +
+          (typeof window.CharacterPronoun === "function"
+            ? window.CharacterPronoun(character, "Subject", false)
+            : "her") + ".)",
         NextStage: slavePlayStage,
         Function: "",
         Prerequisite: "DialogBCShitManagementMistressRestrained()"
       });
     }
 
-    for (const entry of character.Dialog) {
-      if (String(entry?.Stage) === "0" && entry?.Option === "(Release her.)") {
-        entry.NextStage = "0";
-        entry.Function = "DialogBCShitManagementReleaseSlave()";
-        entry.Prerequisite = "DialogBCShitManagementMistressRestrained()";
+    if (character.__bcShitManagementSlaveReleased) {
+      character.Dialog = character.Dialog.filter(entry =>
+        !(String(entry?.Stage) === "0" && entry?.Option === "(Release her.)"));
+    } else {
+      for (const entry of character.Dialog) {
+        if (String(entry?.Stage) === "0" && entry?.Option === "(Release her.)") {
+          entry.NextStage = "0";
+          entry.Function = "DialogBCShitManagementReleaseSlave()";
+          entry.Prerequisite = "DialogBCShitManagementMistressRestrained()";
+        }
       }
     }
 
