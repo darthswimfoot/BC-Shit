@@ -4342,6 +4342,7 @@
 
     // Keep the current dialogue/result intact; the next dialogue rebuild omits Release her.
     slave.__bcShitManagementSlaveReleased = true;
+    slave.AllowItem = true;
     slave.Dialog = slave.Dialog.filter(entry =>
       !(String(entry?.Stage) === "0" && entry?.Option === "(Release her.)"));
     slave.MustDraw = true;
