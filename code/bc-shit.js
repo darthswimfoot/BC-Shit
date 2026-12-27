@@ -4409,7 +4409,8 @@
       for (const entry of character.Dialog) {
         if (String(entry?.Stage) === "0" && entry?.Option === "(Release her.)") {
           entry.NextStage = "0";
-          entry.Result = "(" + (typeof window.CharacterPronoun === "function" ? window.CharacterPronoun(character, "Subject", false) : "She") + " stretches her wrists.) Thank you miss.";
+          const releasePronoun = typeof window.CharacterPronoun === "function" ? window.CharacterPronoun(character, "Subject", false) : "she";
+          entry.Result = "(" + releasePronoun.charAt(0).toUpperCase() + releasePronoun.slice(1) + " stretches her wrists.) Thank you miss.";
           entry.Function = "DialogBCShitManagementReleaseSlave()";
           entry.Prerequisite = "DialogBCShitManagementMistressRestrained()";
         }
