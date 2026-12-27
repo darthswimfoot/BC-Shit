@@ -4413,7 +4413,7 @@
         if (String(entry?.Stage) === "0" && entry?.Option === "(Release her.)") {
           entry.NextStage = "0";
           const releasePronoun = typeof window.CharacterPronoun === "function" ? window.CharacterPronoun(character, "Subject", false) : "she";
-          entry.Result = "(" + releasePronoun.charAt(0).toUpperCase() + releasePronoun.slice(1) + " stretches her wrists.) Thank you miss.";
+          entry.Result = "(" + releasePronoun.charAt(0).toUpperCase() + releasePronoun.slice(1) + " stretches her wrists.) Thank you miss. You can also tie me up too.";
           entry.Function = "DialogBCShitManagementReleaseSlave()";
           entry.Prerequisite = "DialogBCShitManagementMistressRestrained()";
         }
