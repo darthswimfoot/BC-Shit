@@ -4394,7 +4394,7 @@
         Stage: "0",
         Result: "(You start to play with " +
           (typeof window.CharacterPronoun === "function"
-            ? window.CharacterPronoun(character, "Subject", false)
+            ? window.CharacterPronoun(character, "Object", false)
             : "her") + ".)",
         NextStage: slavePlayStage,
         Function: "",
